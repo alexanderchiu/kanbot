@@ -91,6 +91,12 @@ Check-ins are the `checkins` job of the scheduler in `kanbot-runner`, which call
 | `GET /api/jobs` | The scheduler's jobs, with settings, last result and history |
 | `PATCH /api/jobs/{name}` | Switch a job on or off, change its interval, or ask it to run now |
 | `GET /api/activity` | Runner status, runs and reviews in flight, jobs and recent events |
+| `GET /api/debug` | Runtime facts: database file and size, schema revision, versions, runner |
+| `GET /api/debug/tables` | Every SQLite table with its row count and columns |
+| `GET /api/debug/tables/{name}` | A page of a table's rows; `page`, `per_page` (up to 500) and `q`, a filter on any column |
+| `GET /api/debug/search-index` | The wiki's FTS5 keyword index: built when, and its pages |
+| `GET /api/debug/search-index/search` | Search the index with `q`, showing each match's bm25 score |
+| `POST /api/debug/search-index/rebuild` | Rebuild the search index now |
 
 An empty `project` or `assignee` filter lists tickets without one, so `assignee=` finds unassigned work. Use `ready=true` to list follow-up tickets with nothing left to wait for. Circular dependencies are rejected, and a dependency doesn't move or lock a ticket: it only shows what the ticket is waiting on.
 
@@ -99,5 +105,7 @@ An empty `project` or `assignee` filter lists tickets without one, so `assignee=
 Every change to a ticket's fields is recorded in its history, except reordering. History starts from when this feature was added, and deleting a ticket deletes its history.
 
 `GET /api/stats` returns `total`, `open`, `by_status`, `avg_completion_seconds` and `median_completion_seconds`, then `by_creator`, `by_assignee`, `by_project` and `by_priority`. Each breakdown row has `name`, `tickets`, `open`, `done`, `cancelled`, `avg_completion_seconds` and `median_completion_seconds`, and rows are sorted by ticket count. A `name` of `null` collects tickets with no creator, assignee or project. Completion time runs from `created_at` to `completed_at` for done tickets; it is `null` when nothing has completed, and tickets with an unreadable or negative duration are left out of the time figures. Tickets moved to Done before completion tracking was added use their last-updated time as `completed_at`. The UI shows this under the Stats switch in the header (`#stats`).
+
+The **Debug** tab (`#debug`) uses the `/api/debug` endpoints. They're read-only: they only run SELECTs, on a read connection with SQLite's `query_only` switched on, table and column names come from the database itself rather than the request, unknown tables are refused with 404, and the filter is a bound `LIKE` parameter. The one POST rebuilds the wiki's in-memory search index, which is a keyword index (SQLite FTS5, ranked by bm25), not a vector store; it changes nothing on the board.
 
 API errors return a 4xx or 5xx status with `{"error": "message"}`.

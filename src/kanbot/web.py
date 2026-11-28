@@ -13,6 +13,7 @@ from kanbot.agents import delete_agent, list_agents, record_event
 from kanbot.api_docs import API_DOCS
 from kanbot.checkins import Checkins, checkins_request
 from kanbot.db import Database
+from kanbot.debug import list_tables, rebuild_index, runtime, search_debug, search_index, table_rows
 from kanbot.errors import ApiError
 from kanbot.events import Changes
 from kanbot.jobs import ensure_jobs, list_jobs, record_job_run, update_job
@@ -52,6 +53,7 @@ RUN_REVIEW_PATH = re.compile(r"^/api/runs/(\d{1,18})/review$")
 REVIEW_PATH = re.compile(r"^/api/reviews/(\d{1,18})$")
 REVIEW_DIFF_PATH = re.compile(r"^/api/reviews/(\d{1,18})/diff$")
 REVIEW_DECIDE_PATH = re.compile(r"^/api/reviews/(\d{1,18})/decision$")
+DEBUG_TABLE_PATH = re.compile(r"^/api/debug/tables/([^/]{1,200})$")
 JOB_PATH = re.compile(r"^/api/jobs/([a-z_]{1,50})$")
 JOB_RUNS_PATH = re.compile(r"^/api/jobs/([a-z_]{1,50})/runs$")
 WIKI_PAGE_PATH = re.compile(r"^/api/wiki/([^/]{1,200})/page$")
@@ -175,6 +177,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.changed = "activity"
             else:
                 self.changed = "tickets"
+        if path.startswith("/api/debug"):
+            return self.debug(db, method, path, url.query)
         if path == "/api/runner/heartbeat" and method == "POST":
             # Every few seconds, and only the Activity tab cares, which polls for it.
             self.changed = None
@@ -270,6 +274,26 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/stats":
             return self.send_json(200, ticket_stats(db, url.query))
         raise ApiError(404, f"No route for {method} {path}. See GET /api for the API docs.")
+
+    def debug(self, db, method, path, query):
+        """The Debug tab's read-only endpoints. Only rebuilding the in-memory search index
+        is a POST, and it changes nothing on the board."""
+        self.changed = None
+        params = {k: v[-1] for k, v in parse_qs(query).items()}
+        if method == "GET":
+            if path == "/api/debug":
+                return self.send_json(200, runtime(db))
+            if path == "/api/debug/tables":
+                return self.send_json(200, list_tables(db))
+            if table := DEBUG_TABLE_PATH.match(path):
+                return self.send_json(200, table_rows(db, unquote(table[1]), params))
+            if path == "/api/debug/search-index":
+                return self.send_json(200, search_index(db))
+            if path == "/api/debug/search-index/search":
+                return self.send_json(200, search_debug(db, params))
+        if method == "POST" and path == "/api/debug/search-index/rebuild":
+            return self.send_json(200, rebuild_index(db))
+        raise ApiError(404, f"No route for {method} {path}. The debug API is read-only.")
 
     def stream_events(self):
         """Send a server-sent event each time the board changes, until the page goes."""

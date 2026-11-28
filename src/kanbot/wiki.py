@@ -11,6 +11,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
+from kanbot.db import now
 from kanbot.errors import ApiError
 from kanbot.projects import list_projects
 from kanbot.tickets import create_ticket
@@ -126,21 +127,23 @@ def read_page(db, project, path):
 
 
 class SearchIndex:
-    """An in-memory full-text index of every page, rebuilt when a page changes."""
+    """An in-memory full-text index of every page, rebuilt when a page changes. It's a
+    keyword index (SQLite FTS5, ranked by bm25), not a vector store."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.conn = None
         self.signature = None
+        self.built_at = None
 
-    def refresh(self, projects):
+    def refresh(self, projects, force=False):
         files = []
         for name, project in sorted(projects.items()):
             repo = Path(project["repo_path"])
             for path in page_paths(repo):
                 files.append((name, path, repo / path, (repo / path).stat().st_mtime))
         signature = [(name, path, mtime) for name, path, _, mtime in files]
-        if signature == self.signature:
+        if signature == self.signature and not force:
             return
         conn = sqlite3.connect(":memory:", check_same_thread=False)
         conn.execute(
@@ -153,22 +156,50 @@ class SearchIndex:
             )
         if self.conn is not None:
             self.conn.close()
-        self.conn, self.signature = conn, signature
+        self.conn, self.signature, self.built_at = conn, signature, now()
 
-    def search(self, projects, query, limit=30):
-        # Each word as a quoted prefix term, so text can't be read as FTS syntax.
-        words = re.findall(r"\w+", query)
-        if not words:
+    def describe(self):
+        """What the index holds now, without rebuilding it."""
+        with self.lock:
+            if self.conn is None:
+                return {"built": False, "built_at": None, "pages": [], "by_project": {}}
+            rows = self.conn.execute(
+                "SELECT project, path, title, length(body) FROM pages ORDER BY project, path"
+            ).fetchall()
+        pages = [{"project": p, "path": path, "title": t, "size": n} for p, path, t, n in rows]
+        by_project = {}
+        for page in pages:
+            by_project[page["project"]] = by_project.get(page["project"], 0) + 1
+        return {"built": True, "built_at": self.built_at, "pages": pages, "by_project": by_project}
+
+    def rebuild(self, projects):
+        with self.lock:
+            self.refresh(projects, force=True)
+
+    def search(self, projects, query, limit=30, scores=False):
+        match = match_expression(query)
+        if not match:
             return []
-        match = " ".join(f'"{word}"*' for word in words)
         with self.lock:
             self.refresh(projects)
             rows = self.conn.execute(
-                "SELECT project, path, title, snippet(pages, 3, char(2), char(3), ' … ', 24)"
-                " FROM pages WHERE pages MATCH ? ORDER BY rank LIMIT ?",
+                "SELECT project, path, title, snippet(pages, 3, char(2), char(3), ' … ', 24),"
+                " bm25(pages) FROM pages WHERE pages MATCH ? ORDER BY rank LIMIT ?",
                 (match, limit),
             ).fetchall()
-        return [{"project": p, "path": path, "title": t, "snippet": s} for p, path, t, s in rows]
+        results = []
+        for project, path, title, snippet, score in rows:
+            result = {"project": project, "path": path, "title": title, "snippet": snippet}
+            if scores:
+                # bm25 is negative; the lower, the better the match.
+                result["bm25"] = score
+            results.append(result)
+        return results
+
+
+def match_expression(query):
+    """Each word as a quoted prefix term, so text can't be read as FTS syntax."""
+    return " ".join(f'"{word}"*' for word in re.findall(r"\w+", query))
 
 
 INDEX = SearchIndex()

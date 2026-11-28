@@ -118,6 +118,22 @@ API_DOCS = {
         "in-progress and blocked tickets quiet for that long. The checkins job calls it.",
         "POST /api/runner/heartbeat": "kanbot-runner says it's alive, every pass, with its pid "
         "and settings such as max_agents. Doesn't send a change event.",
+        "GET /api/debug": "Runtime facts for the Debug tab: database path and file sizes, "
+        "schema revision and latest, Kanbot, SQLite and Python versions, the runner's "
+        "heartbeat and its data_dir.",
+        "GET /api/debug/tables": "Every table in the SQLite file with its row count and "
+        "columns (from PRAGMA table_info). Read-only.",
+        "GET /api/debug/tables/{name}": "A page of a table's rows, newest first where it has "
+        "an id or created_at: page (from 0), per_page (default 100, at most 500), and q to "
+        "keep rows where any column contains that text. Unknown tables are a 404. Runs "
+        "only SELECTs, on a connection with SQLite's query_only on.",
+        "GET /api/debug/search-index": "The wiki's search index: a keyword index (SQLite "
+        "FTS5, in memory), not vectors. Whether it's built, when, pages per project, and "
+        "each page's project, path, title and body size.",
+        "GET /api/debug/search-index/search": "Search the index like the wiki does, ?q=words, "
+        "optional project, returning the MATCH expression used and each result's bm25 "
+        "score (lower is better).",
+        "POST /api/debug/search-index/rebuild": "Rebuild the in-memory search index now.",
         "GET /api/activity": "What's happening: runner (alive if its heartbeat is under 30 "
         "seconds old), active and queued runs with elapsed_seconds and, for queued ones, why "
         "they wait, queued and running reviews, the jobs, and a feed of the last 50 events "
