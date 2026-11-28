@@ -73,9 +73,13 @@ class ProjectsTest(SqliteBackend, unittest.TestCase):
         self.assertEqual(project["repo_status"], "ok")
 
         status, project = self.call(
-            "PUT", "/api/projects/atlas", {"max_agents": 2, "allowed_tools": " Read   Edit "}
+            "PUT",
+            "/api/projects/atlas",
+            {"max_agents": 2, "allowed_tools": " Read  Bash(uv run pytest:*), Bash(npm test:*)"},
         )
-        self.assertEqual((project["max_agents"], project["allowed_tools"]), (2, "Read Edit"))
+        self.assertEqual(project["max_agents"], 2)
+        # Rules with spaces inside them stay whole, one per line.
+        self.assertEqual(project["allowed_tools"], "Read\nBash(uv run pytest:*)\nBash(npm test:*)")
         self.assertEqual(project["base_branch"], "trunk")
 
         repo.rename(self.workspace / "moved")

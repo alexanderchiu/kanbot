@@ -30,6 +30,8 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
+from kanbot.projects import split_rules
+
 NAME = "kanbot-runner"
 # What every agent may do, on top of the project's allowed tools: work with git
 # locally and report on its ticket.
@@ -144,9 +146,11 @@ CLAUDE.md.
 """
 
 
-def claude_command(claude, text, session_id, project, board_url):
-    report = f"Bash(curl -s {board_url}/api/tickets:*)"
-    tools = [*BASE_TOOLS, report, *(project.get("allowed_tools") or "").split()]
+def claude_command(claude, text, session_id, project, board_url, ticket_id):
+    # Exactly the two board calls the prompt tells the agent to make.
+    api = f"{board_url}/api/tickets/{ticket_id}"
+    report = [f"Bash(curl -s {api}/notes:*)", f"Bash(curl -s -X PATCH {api}:*)"]
+    tools = [*BASE_TOOLS, *report, *split_rules(project.get("allowed_tools"))]
     return [
         claude,
         "-p",
@@ -358,6 +362,7 @@ class Runner:
                 session_id,
                 project,
                 self.board.url,
+                ticket_id,
             )
             with open(log_path, "ab") as log:
                 child = subprocess.Popen(

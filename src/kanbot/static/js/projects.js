@@ -43,15 +43,18 @@ function projectCard(project) {
   });
   const branch = input("base_branch", project.base_branch, { placeholder: "current branch", spellcheck: false });
   const agents = input("max_agents", project.max_agents ?? 1, { type: "number", min: 0, max: 10 });
-  const tools = input("allowed_tools", project.allowed_tools, {
-    placeholder: "Read Edit Bash(uv run pytest:*)", spellcheck: false,
-  });
+  const tools = el("textarea", "control project-tools");
+  tools.name = "allowed_tools";
+  tools.value = project.allowed_tools ?? "";
+  tools.rows = 3;
+  tools.spellcheck = false;
+  tools.placeholder = "Bash(uv run pytest:*)\nBash(npm test:*)";
   const fields = el("div", "project-fields");
   fields.append(
     field("Repository", path),
     field("Base branch", branch),
     field("Agents at once", agents, "0 pauses agents here"),
-    field("Allowed tools", tools, "Claude Code permission rules, space-separated"),
+    field("Allowed tools", tools, "Claude Code permission rules, one per line"),
   );
   const actions = el("div", "project-actions");
   const save = el("button", "button primary", project.registered ? "Save" : "Link");

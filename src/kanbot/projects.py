@@ -16,6 +16,26 @@ FIELDS = ("repo_path", "base_branch", "max_agents", "allowed_tools")
 MAX_AGENTS_LIMIT = 10
 
 
+def split_rules(text):
+    """Claude Code permission rules from text: one per line, or separated by spaces or commas
+    outside parentheses, since rules such as Bash(uv run pytest:*) contain spaces."""
+    rules, current, depth = [], [], 0
+    for char in text or "":
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(depth - 1, 0)
+        if depth == 0 and (char.isspace() or char == ","):
+            if current:
+                rules.append("".join(current))
+                current = []
+            continue
+        current.append(char)
+    if current:
+        rules.append("".join(current))
+    return rules
+
+
 def git(path, *args):
     """Run git in path and return its trimmed output, or None if it fails."""
     try:
@@ -142,7 +162,7 @@ def validate(name, body, existing):
     tools = fields.get("allowed_tools") or ""
     if not isinstance(tools, str):
         raise ApiError(400, "allowed_tools must be a string of Claude Code tool rules.")
-    fields["allowed_tools"] = " ".join(tools.split())
+    fields["allowed_tools"] = "\n".join(split_rules(tools))
     return fields
 
 

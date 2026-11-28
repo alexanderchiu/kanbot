@@ -396,3 +396,17 @@ class SupersedeTest(RunnerBase):
         )
         self.assertEqual((older["outcome"], newer["outcome"]), ("superseded", None))
         self.assertEqual(len(self.call("GET", "/api/reviews?open=true")[1]), 1)
+
+
+class CommandTest(unittest.TestCase):
+    def test_permission_rules_with_spaces_reach_claude_whole(self):
+        from kanbot.runner import claude_command
+
+        project = {"allowed_tools": "Bash(uv run pytest:*)\nBash(uv run ruff:*)"}
+        command = claude_command("claude", "p", "s", project, "http://127.0.0.1:8787", 7)
+        tools = command[command.index("--allowedTools") + 1 :]
+        self.assertIn("Bash(uv run pytest:*)", tools)
+        self.assertIn("Bash(uv run ruff:*)", tools)
+        self.assertIn("Bash(curl -s http://127.0.0.1:8787/api/tickets/7/notes:*)", tools)
+        self.assertIn("Bash(curl -s -X PATCH http://127.0.0.1:8787/api/tickets/7:*)", tools)
+        self.assertFalse([t for t in tools if t.count("(") != t.count(")")])

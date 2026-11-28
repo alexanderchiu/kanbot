@@ -25,3 +25,4 @@ body[data-view="projects"] header #filter { display: none; }
   #projects-view { padding: 4px 8px 24px; overflow-y: visible; }
   .project-fields { grid-template-columns: minmax(0, 1fr); }
 }
+.project-tools { height: auto; padding: 6px 10px; font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; resize: vertical; }
