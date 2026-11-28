@@ -2,7 +2,7 @@
 body[data-view="reviews"] header .search,
 body[data-view="reviews"] header .toggle,
 body[data-view="reviews"] header #filter { display: none; }
-#reviews-view { flex: 1; min-height: 0; padding: 4px 20px 24px; overflow-y: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+#reviews-view { display: block; flex: 1; min-height: 0; padding: 4px 20px 24px; overflow-y: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
 .reviews-body { max-width: 1100px; margin: 0 auto; display: grid; align-content: start; gap: 10px; }
 .reviews-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .reviews-note, .reviews-empty { margin: 0; color: var(--text-3); }

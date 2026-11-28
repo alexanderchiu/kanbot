@@ -10,7 +10,7 @@ Request and response bodies are JSON. `curl -d` works as is, because the server 
 |---|---|---|
 | `title` | Non-empty string (required on create) | |
 | `description` | String, written as `Why:`, `What:` and `How:` lines (see below) | `""` |
-| `status` | `follow_up`, `in_progress`, `blocked`, `done`, `cancelled` | `follow_up` |
+| `status` | `follow_up`, `in_progress`, `in_review`, `blocked`, `done`, `cancelled` | `follow_up` |
 | `priority` | `high`, `medium`, `low` | `medium` |
 | `project` | String or `null`, stored lowercase | `null` |
 | `idea` | `true` or `false`; tags the ticket as an idea | `false` |

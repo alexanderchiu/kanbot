@@ -39,6 +39,36 @@ function inline(text) {
   return nodes;
 }
 
+// A Markdown table: the first row is the header, and a |---| row under it is skipped.
+function table(rows) {
+  const cells = (row) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  const wrap = el("div", "wiki-table");
+  const node = el("table");
+  const [head, ...rest] = rows;
+  const tr = el("tr");
+  for (const cell of cells(head)) {
+    const th = el("th");
+    th.append(...inline(cell));
+    tr.append(th);
+  }
+  const thead = el("thead");
+  thead.append(tr);
+  const tbody = el("tbody");
+  for (const row of rest) {
+    if (/^\|?\s*:?-{2,}/.test(row.trim())) continue;
+    const line = el("tr");
+    for (const cell of cells(row)) {
+      const td = el("td");
+      td.append(...inline(cell));
+      line.append(td);
+    }
+    tbody.append(line);
+  }
+  node.append(thead, tbody);
+  wrap.append(node);
+  return wrap;
+}
+
 function render(markdown) {
   const out = el("div", "wiki-page");
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
@@ -79,7 +109,7 @@ function render(markdown) {
     if (line.startsWith("|")) {
       const rows = [];
       for (; i < lines.length && lines[i].startsWith("|"); i++) rows.push(lines[i]);
-      out.append(el("pre", "wiki-code", rows.join("\n")));
+      out.append(table(rows));
       continue;
     }
     if (line.startsWith(">")) {
@@ -137,7 +167,7 @@ function sidebar() {
         : "No CLAUDE.md";
       const flag = el("span", "wiki-flag", note);
       flag.title = entry.missing_sections.join(", ");
-      const fix = el("button", "button quiet wiki-fix", "File a ticket");
+      const fix = el("button", "wiki-fix", "File a ticket");
       fix.type = "button";
       fix.title = "Create a ticket to write it from the template";
       fix.addEventListener("click", () => fileTicket(entry.project));

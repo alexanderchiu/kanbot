@@ -2,7 +2,7 @@
 body[data-view="projects"] header .search,
 body[data-view="projects"] header .toggle,
 body[data-view="projects"] header #filter { display: none; }
-#projects-view { flex: 1; min-height: 0; padding: 4px 20px 24px; overflow-y: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+#projects-view { display: block; flex: 1; min-height: 0; padding: 4px 20px 24px; overflow-y: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
 .projects-body { max-width: 1000px; margin: 0 auto; display: grid; align-content: start; gap: 10px; }
 .projects-note, .projects-empty { margin: 0 0 4px; color: var(--text-3); }
 .project-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); }

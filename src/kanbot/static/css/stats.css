@@ -7,7 +7,7 @@
 .view-switch a[aria-current="page"] { background: var(--text); color: var(--on-accent); }
 body[data-view="stats"] .search,
 body[data-view="stats"] .toggle { display: none; }
-#stats-view { flex: 1; min-height: 0; padding: 4px 20px 24px; overflow-y: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+#stats-view { display: block; flex: 1; min-height: 0; padding: 4px 20px 24px; overflow-y: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
 .stats-body { max-width: 1200px; margin: 0 auto; display: grid; align-content: start; gap: 20px; }
 /* The tiles form one ruled row, with bib numerals for the values. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0; margin: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
