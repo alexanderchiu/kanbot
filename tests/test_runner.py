@@ -70,7 +70,9 @@ class RunnerBase(SqliteBackend, unittest.TestCase):
         claude = self.tmp / "claude"
         claude.write_text(FAKE_CLAUDE)
         claude.chmod(claude.stat().st_mode | stat.S_IEXEC)
-        self.runner = Runner(Board(self.base), self.tmp / "data", str(claude), max_agents=2)
+        self.runner = Runner(
+            Board(self.base), self.tmp / "data", str(claude), max_agents=2, auto_merge=False
+        )
         self.addCleanup(self.kill_children)
         os.environ.pop("FAKE_MODE", None)
         self.call("PUT", "/api/projects/atlas", {"repo_path": str(self.repo)})
@@ -410,3 +412,43 @@ class CommandTest(unittest.TestCase):
         self.assertIn("Bash(curl -s http://127.0.0.1:8787/api/tickets/7/notes:*)", tools)
         self.assertIn("Bash(curl -s -X PATCH http://127.0.0.1:8787/api/tickets/7:*)", tools)
         self.assertFalse([t for t in tools if t.count("(") != t.count(")")])
+
+
+class AutoMergeTest(RunnerBase):
+    def setUp(self):
+        super().setUp()
+        self.runner.auto_merge = True
+
+    def finish(self):
+        ticket_id = self.ticket()
+        self.queue(ticket_id)
+        for _ in range(3):
+            self.runner.tick()
+            self.wait_for_exit()
+        return ticket_id
+
+    def test_low_risk_approved_work_is_merged_without_asking(self):
+        ticket_id = self.finish()
+        [review] = self.call("GET", f"/api/reviews?ticket={ticket_id}")[1]
+        self.assertEqual(review["outcome"], "merged")
+        ticket = self.call("GET", f"/api/tickets/{ticket_id}")[1]
+        self.assertEqual(ticket["status"], "done")
+        self.assertTrue((self.repo / "work.txt").exists())
+        changes = [h for h in ticket["history"] if h["field"] == "status"]
+        self.assertEqual(changes[0]["actor"], "kanbot-runner")
+
+    def test_high_risk_waits_and_a_failed_merge_is_explained(self):
+        os.environ["FAKE_RISK"] = "high"
+        self.addCleanup(os.environ.pop, "FAKE_RISK", None)
+        ticket_id = self.finish()
+        [review] = self.call("GET", f"/api/reviews?ticket={ticket_id}")[1]
+        self.assertIsNone(review["outcome"])
+        os.environ["FAKE_RISK"] = "low"
+        # Uncommitted work in the checkout stops a merge.
+        (self.repo / "mine.txt").write_text("x")
+        subprocess.run(["git", "-C", str(self.repo), "add", "mine.txt"], check=True)
+        other = self.finish()
+        [review] = self.call("GET", f"/api/reviews?ticket={other}")[1]
+        self.assertIsNone(review["outcome"])
+        notes = self.call("GET", f"/api/tickets/{other}")[1]["notes"]
+        self.assertIn("Couldn't merge kanbot/", notes[-1]["body"])

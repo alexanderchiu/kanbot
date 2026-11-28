@@ -293,7 +293,8 @@ def final_result(log_path):
 
 
 class Runner:
-    def __init__(self, board, data_dir, claude, max_agents=2, timeout_minutes=60):
+    def __init__(self, board, data_dir, claude, max_agents=2, timeout_minutes=60, auto_merge=True):
+        self.auto_merge = auto_merge
         self.board = board
         self.data_dir = Path(data_dir)
         self.claude = claude
@@ -579,6 +580,20 @@ class Runner:
         else:
             head = f"Review: {review['branch']} is low risk ({verdict['verdict']})."
         self.board.note(ticket_id, f"{head}\n{verdict['summary']}".strip())
+        if self.auto_merge and verdict["risk"] == "low" and verdict["verdict"] == "approve":
+            # Low-risk, approved work goes straight in; only high risk waits for the user.
+            try:
+                self.board.call(
+                    "POST",
+                    f"/api/reviews/{review['id']}/decision",
+                    {"action": "merge", "actor": NAME},
+                )
+            except BoardError as error:
+                self.board.note(
+                    ticket_id,
+                    f"Couldn't merge {review['branch']} automatically ({error}). It's waiting in"
+                    " Reviews.",
+                )
 
     def fail(self, run, error, release=False):
         self.board.call(
@@ -631,11 +646,23 @@ def main(argv=None):
         default=int(env("KANBOT_RUN_TIMEOUT_MINUTES", "60")),
         help="Stop a run after this long (env KANBOT_RUN_TIMEOUT_MINUTES, default 60)",
     )
+    parser.add_argument(
+        "--no-auto-merge",
+        action="store_true",
+        default=env("KANBOT_AUTO_MERGE", "1") == "0",
+        help="Leave low-risk, approved branches in Reviews instead of merging them "
+        "(env KANBOT_AUTO_MERGE=0)",
+    )
     parser.add_argument("--interval", type=float, default=5, help="Seconds between checks")
     parser.add_argument("--once", action="store_true", help="Make one pass, then exit")
     args = parser.parse_args(argv)
     runner = Runner(
-        Board(args.url), args.data_dir, args.claude, args.max_agents, args.timeout_minutes
+        Board(args.url),
+        args.data_dir,
+        args.claude,
+        args.max_agents,
+        args.timeout_minutes,
+        auto_merge=not args.no_auto_merge,
     )
     print(f"{NAME} watching {args.url}, using {args.claude}", flush=True)
     if args.once:

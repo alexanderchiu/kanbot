@@ -19,6 +19,8 @@ Each branch is reviewed by a fresh Claude Code session that sees only the ticket
 - **High risk:** it touches authentication, secrets, payments, data deletion, migrations, dependencies, CI or deployment; it's large or hard to follow; it goes beyond the ticket; or the reviewer found a bug. These are flagged for you, with a count on the **Reviews** tab. A review that fails counts as high risk.
 - **Low risk:** a contained change that does what the ticket asks.
 
+Low-risk branches the reviewer approves are merged into the base branch straight away, by the runner, and the ticket moves to Done. Set `KANBOT_AUTO_MERGE=0` to have them wait in Reviews too. If the merge can't happen, for example because your checkout of the base branch has uncommitted changes, the branch waits in Reviews and a note on the ticket says why.
+
 The **Reviews** tab lists branches waiting on you, flagged ones first, with the reviewer's summary and findings and the diff. For each you can:
 
 - **Merge** it into the project's base branch, here on this machine. If the base branch is checked out in your repository, Kanbot merges there, and refuses if you have uncommitted changes. Otherwise it only fast-forwards. The ticket moves to Done, and the branch and worktree are deleted.
@@ -26,7 +28,7 @@ The **Reviews** tab lists branches waiting on you, flagged ones first, with the 
 - **Send back**: the ticket returns to Follow-up with the findings as a note. The branch is kept, so the next run carries on from it.
 - **Discard**: delete the branch and its worktree, and return the ticket to Follow-up.
 
-Nothing is merged or pushed until you choose. A newer run on the same ticket supersedes an older review you hadn't decided on.
+High-risk branches are never merged or pushed until you choose. A newer run on the same ticket supersedes an older review you hadn't decided on.
 
 ## Watching and stopping runs
 

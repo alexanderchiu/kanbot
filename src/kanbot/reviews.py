@@ -285,6 +285,8 @@ def pull_request(review):
 def decide(db, review_id, body):
     """Act on a reviewed branch: merge, pull_request, send_back or discard."""
     action = body.get("action") if isinstance(body, dict) else None
+    actor = body.get("actor") if isinstance(body, dict) else None
+    actor = actor if isinstance(actor, str) and actor.strip() else "user"
     if action not in ACTIONS:
         raise ApiError(400, f"action must be one of {', '.join(ACTIONS)}.")
     review = get_review(db, review_id)
@@ -335,6 +337,6 @@ def decide(db, review_id, body):
         if status:
             # A ticket going back to Follow-up is free for the next run or person.
             assignee = None if status == "follow_up" else False
-            set_ticket(conn, ticket_id, status, "user", stamp, assignee)
+            set_ticket(conn, ticket_id, status, actor, stamp, assignee)
         add_note(conn, ticket_id, note, stamp)
         return fetch_review(conn, review_id)
