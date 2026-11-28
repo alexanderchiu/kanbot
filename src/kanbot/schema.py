@@ -9,6 +9,8 @@ import sqlalchemy as sa
 
 STATUSES = ("follow_up", "in_progress", "blocked", "done", "cancelled")
 PRIORITIES = ("high", "medium", "low")
+# A run is one agent session working on a ticket, started by kanbot-runner.
+RUN_STATUSES = ("queued", "running", "stopping", "finished", "failed", "stopped")
 
 # As created by the baseline migration. SQLite only treats INTEGER PRIMARY KEY as the row
 # ID, and its integers are 64-bit anyway.
@@ -119,4 +121,29 @@ projects = sa.Table(
     sa.Column("created_at", sa.Text, nullable=False),
     sa.Column("updated_at", sa.Text, nullable=False),
     sa.CheckConstraint("max_agents >= 0", name="projects_max_agents"),
+)
+
+runs = sa.Table(
+    "runs",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("ticket_id", sa.BigInteger, nullable=False),
+    sa.Column("project", sa.Text, nullable=False),
+    sa.Column("status", sa.Text, nullable=False),
+    sa.Column("branch", sa.Text),
+    sa.Column("worktree", sa.Text),
+    sa.Column("session_id", sa.Text),
+    sa.Column("pid", sa.Integer),
+    sa.Column("log_path", sa.Text),
+    sa.Column("commits", sa.Integer),
+    sa.Column("summary", sa.Text),
+    sa.Column("error", sa.Text),
+    sa.Column("created_by", sa.Text),
+    sa.Column("created_at", sa.Text, nullable=False),
+    sa.Column("started_at", sa.Text),
+    sa.Column("ended_at", sa.Text),
+    sa.Column("updated_at", sa.Text, nullable=False),
+    sa.CheckConstraint(one_of("status", RUN_STATUSES), name="runs_status"),
+    sa.Index("runs_ticket", "ticket_id"),
+    sqlite_autoincrement=True,
 )

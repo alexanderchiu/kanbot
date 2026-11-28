@@ -1,0 +1,435 @@
+"""kanbot-runner: starts Claude Code on queued tickets, each in its own git worktree.
+
+It runs on this machine only, as a separate process from the board, and talks to the
+board through its HTTP API like any agent. For each queued run it:
+
+1. claims the ticket and moves it to in_progress;
+2. creates a worktree of the project's repository on a local branch, kanbot/<ticket>,
+   starting from the project's base branch;
+3. starts `claude -p` there with the ticket as the prompt and a session ID it chose, so
+   the Agents view links the session to the run;
+4. when the session ends, counts the branch's commits, records Claude's final message
+   and adds a note to the ticket.
+
+Branches are never pushed or merged. Agents are started in their own process group and
+tracked by process ID and log file, so restarting the runner doesn't stop them.
+"""
+
+import argparse
+import contextlib
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+NAME = "kanbot-runner"
+# What every agent may do, on top of the project's allowed tools: work with git
+# locally and report on its ticket.
+BASE_TOOLS = (
+    "Read",
+    "Edit",
+    "Write",
+    "Glob",
+    "Grep",
+    "Bash(git status:*)",
+    "Bash(git diff:*)",
+    "Bash(git log:*)",
+    "Bash(git add:*)",
+    "Bash(git commit:*)",
+)
+SUMMARY_LIMIT = 4000
+
+
+def stamp():
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class Board:
+    """The few board API calls the runner makes."""
+
+    def __init__(self, url):
+        self.url = url.rstrip("/")
+
+    def call(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(
+            self.url + path, data=data, method=method, headers={"Content-Type": "application/json"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            with error:
+                message = json.load(error).get("error", str(error))
+            raise BoardError(error.code, message) from None
+
+    def note(self, ticket_id, body):
+        self.call("POST", f"/api/tickets/{ticket_id}/notes", {"body": body, "author": NAME})
+
+
+class BoardError(Exception):
+    def __init__(self, status, message):
+        super().__init__(f"{status}: {message}")
+        self.status = status
+
+
+def git(repo, *args):
+    result = subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=60
+    )
+    if result.returncode:
+        raise RuntimeError(f"git {' '.join(args)}: {result.stderr.strip() or result.stdout}")
+    return result.stdout.strip()
+
+
+def has_branch(repo, branch):
+    try:
+        git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
+        return True
+    except RuntimeError:
+        return False
+
+
+def make_worktree(repo, path, branch, base):
+    """A worktree at path on branch, creating the branch from base the first time.
+    A worktree left by an earlier run of the same ticket is reused."""
+    path = Path(path)
+    listed = git(repo, "worktree", "list", "--porcelain")
+    if f"worktree {path}" in listed.splitlines():
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if has_branch(repo, branch):
+        git(repo, "worktree", "add", str(path), branch)
+    else:
+        git(repo, "worktree", "add", "-b", branch, str(path), base)
+
+
+def prompt(ticket, run, project, board_url):
+    notes = "\n".join(
+        f"- {n['created_at']} {n['author'] or 'someone'}: {n['body']}" for n in ticket["notes"]
+    )
+    api = f"{board_url}/api/tickets/{ticket['id']}"
+    return f"""You are working on ticket #{ticket["id"]} from Kanbot, the local task board.
+
+Title: {ticket["title"]}
+Priority: {ticket["priority"]}
+Description:
+{ticket["description"] or "(none)"}
+
+Notes so far:
+{notes or "(none)"}
+
+You are in a git worktree of the {project["name"]} repository, on the local branch
+{run["branch"]}, which starts from {project["base_branch"]}. Follow the repository's
+CLAUDE.md.
+
+- Do the work the ticket describes, with tests where the project has them.
+- Commit your changes on this branch in small, clear commits. Never push, merge, rebase
+  onto another branch, or switch branches. A reviewer reads the branch afterwards.
+- Don't download or install software, change settings outside this worktree, or do
+  anything that costs money. If the ticket needs that, or a decision only the user can
+  make, stop and say so: add a note and set the ticket to blocked:
+  curl -s {api}/notes -d '{{"body": "Blocked: <what is needed>", "author": "{NAME}"}}'
+  curl -s -X PATCH {api} -d '{{"status": "blocked", "actor": "{NAME}"}}'
+- Finish with a short summary of what you changed and anything left to do. Don't move the
+  ticket to done; the review does that.
+"""
+
+
+def claude_command(claude, text, session_id, project, board_url):
+    report = f"Bash(curl -s {board_url}/api/tickets:*)"
+    tools = [*BASE_TOOLS, report, *(project.get("allowed_tools") or "").split()]
+    return [
+        claude,
+        "-p",
+        text,
+        "--session-id",
+        session_id,
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--permission-mode",
+        "acceptEdits",
+        "--allowedTools",
+        *tools,
+    ]
+
+
+def alive(pid, session_id):
+    """Whether pid is still the agent for this session (pids get reused)."""
+    if not pid:
+        return False
+    try:
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except OSError:
+        return False
+    return state != "Z" and session_id.encode() in cmdline
+
+
+def final_result(log_path):
+    """Claude Code's closing "result" event from a stream-json log, or None."""
+    result = None
+    try:
+        with open(log_path, encoding="utf-8", errors="replace") as log:
+            for line in log:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(event, dict) and event.get("type") == "result":
+                    result = event
+    except OSError:
+        return None
+    return result
+
+
+class Runner:
+    def __init__(self, board, data_dir, claude, max_agents=2, timeout_minutes=60):
+        self.board = board
+        self.data_dir = Path(data_dir)
+        self.claude = claude
+        self.max_agents = max_agents
+        self.timeout = timeout_minutes * 60
+        self.children = {}
+
+    def projects(self):
+        return {p["name"]: p for p in self.board.call("GET", "/api/projects") if p["registered"]}
+
+    def tick(self):
+        """One pass: look after running agents, then start queued runs there's room for."""
+        runs = self.board.call("GET", "/api/runs?status=queued,running,stopping")
+        for run in runs:
+            if run["status"] in ("running", "stopping"):
+                self.check(run)
+        projects = self.projects()
+        active = [r for r in self.board.call("GET", "/api/runs?status=running,stopping")]
+        for run in sorted((r for r in runs if r["status"] == "queued"), key=lambda r: r["id"]):
+            project = projects.get(run["project"])
+            if project is None:
+                self.fail(run, f"Project {run['project']} isn't linked to a repository any more.")
+                continue
+            in_project = sum(1 for r in active if r["project"] == run["project"])
+            if len(active) >= self.max_agents or in_project >= project["max_agents"]:
+                continue
+            started = self.start(run, project)
+            if started:
+                active.append(started)
+
+    def start(self, run, project):
+        ticket_id = run["ticket_id"]
+        try:
+            self.board.call("POST", f"/api/tickets/{ticket_id}/claim", {"assignee": NAME})
+        except BoardError as error:
+            self.fail(run, f"Couldn't claim the ticket: {error}")
+            return None
+        try:
+            self.board.call(
+                "PATCH", f"/api/tickets/{ticket_id}", {"status": "in_progress", "actor": NAME}
+            )
+            branch = f"kanbot/{ticket_id}"
+            worktree = self.data_dir / "worktrees" / project["name"] / str(ticket_id)
+            make_worktree(project["repo_path"], worktree, branch, project["base_branch"])
+            session_id = str(uuid.uuid4())
+            log_path = self.data_dir / "runs" / f"{run['id']}.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            ticket = self.board.call("GET", f"/api/tickets/{ticket_id}")
+            run = {**run, "branch": branch}
+            command = claude_command(
+                self.claude,
+                prompt(ticket, run, project, self.board.url),
+                session_id,
+                project,
+                self.board.url,
+            )
+            with open(log_path, "ab") as log:
+                child = subprocess.Popen(
+                    command,
+                    cwd=worktree,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+        except Exception as error:
+            self.fail(run, f"Couldn't start the agent: {error}", release=True)
+            return None
+        self.children[child.pid] = child
+        started = self.board.call(
+            "PATCH",
+            f"/api/runs/{run['id']}",
+            {
+                "status": "running",
+                "branch": branch,
+                "worktree": str(worktree),
+                "session_id": session_id,
+                "pid": child.pid,
+                "log_path": str(log_path),
+                "started_at": stamp(),
+            },
+        )
+        self.board.note(
+            ticket_id,
+            f"Run {run['id']} started: an agent is working on branch {branch} in {worktree}.",
+        )
+        return started
+
+    def check(self, run):
+        child = self.children.get(run["pid"])
+        if child is not None:
+            running = child.poll() is None
+        else:
+            running = alive(run["pid"], run["session_id"] or "")
+        if running:
+            elapsed = (
+                time.time()
+                - datetime.strptime(run["started_at"], "%Y-%m-%dT%H:%M:%SZ")
+                .replace(tzinfo=UTC)
+                .timestamp()
+            )
+            if run["status"] == "running" and elapsed > self.timeout:
+                minutes = self.timeout // 60
+                self.board.call(
+                    "PATCH",
+                    f"/api/runs/{run['id']}",
+                    {"status": "stopping", "error": f"Timed out after {minutes} minutes."},
+                )
+                self.stop(run["pid"])
+            elif run["status"] == "stopping":
+                self.stop(run["pid"])
+            return
+        self.children.pop(run["pid"], None)
+        self.finish(run)
+
+    def stop(self, pid):
+        with contextlib.suppress(OSError):
+            os.killpg(pid, signal.SIGTERM)
+
+    def finish(self, run):
+        project = self.projects().get(run["project"])
+        commits = None
+        if project and run["branch"]:
+            try:
+                commits = int(
+                    git(
+                        project["repo_path"],
+                        "rev-list",
+                        "--count",
+                        f"{project['base_branch']}..{run['branch']}",
+                    )
+                )
+            except RuntimeError, ValueError:
+                commits = None
+        result = final_result(run["log_path"]) if run["log_path"] else None
+        summary = (result or {}).get("result")
+        summary = summary[:SUMMARY_LIMIT] if isinstance(summary, str) else None
+        if run["status"] == "stopping":
+            status, error = "stopped", run["error"] or "Stopped from the board."
+        elif result is None:
+            status, error = "failed", "The agent exited without a result. See the run log."
+        elif result.get("is_error"):
+            status, error = "failed", f"The agent ended with an error ({result.get('subtype')})."
+        else:
+            status, error = "finished", None
+        self.board.call(
+            "PATCH",
+            f"/api/runs/{run['id']}",
+            {
+                "status": status,
+                "commits": commits,
+                "summary": summary,
+                "error": error,
+                "ended_at": stamp(),
+            },
+        )
+        ticket_id = run["ticket_id"]
+        made = "no commits" if not commits else f"{commits} commit{'s' if commits != 1 else ''}"
+        lines = [f"Run {run['id']} {status}: {made} on {run['branch']}."]
+        if error:
+            lines.append(error)
+        if summary:
+            lines.append(f"Agent's summary:\n{summary}")
+        self.board.note(ticket_id, "\n".join(lines))
+        ticket = self.board.call("GET", f"/api/tickets/{ticket_id}")
+        if status != "finished" and ticket["status"] == "in_progress":
+            # Free the ticket for another try; a blocked one stays as the agent left it.
+            self.board.call(
+                "PATCH",
+                f"/api/tickets/{ticket_id}",
+                {"status": "follow_up", "assignee": None, "actor": NAME},
+            )
+
+    def fail(self, run, error, release=False):
+        self.board.call(
+            "PATCH",
+            f"/api/runs/{run['id']}",
+            {"status": "failed", "error": error, "ended_at": stamp()},
+        )
+        self.board.note(run["ticket_id"], f"Run {run['id']} failed: {error}")
+        if release:
+            self.board.call(
+                "PATCH",
+                f"/api/tickets/{run['ticket_id']}",
+                {"status": "follow_up", "assignee": None, "actor": NAME},
+            )
+
+    def forever(self, interval):
+        while True:
+            try:
+                self.tick()
+            except (OSError, BoardError, urllib.error.URLError) as error:
+                print(f"{NAME}: {error}", file=sys.stderr, flush=True)
+            time.sleep(interval)
+
+
+def main(argv=None):
+    env = os.environ.get
+    parser = argparse.ArgumentParser(prog=NAME, description=__doc__.split("\n\n")[0])
+    parser.add_argument("--url", default=env("KANBOT_URL", "http://127.0.0.1:8787"))
+    parser.add_argument(
+        "--data-dir",
+        default=env("KANBOT_RUNNER_DIR", str(Path.home() / ".local/share/kanbot")),
+        help="Where worktrees and run logs go (env KANBOT_RUNNER_DIR)",
+    )
+    parser.add_argument(
+        "--claude",
+        default=env("KANBOT_CLAUDE")
+        or shutil.which("claude")
+        or str(Path.home() / ".local/bin/claude"),
+        help="The Claude Code command (env KANBOT_CLAUDE)",
+    )
+    parser.add_argument(
+        "--max-agents",
+        type=int,
+        default=int(env("KANBOT_RUNNER_MAX", "2")),
+        help="Agents running at once across all projects (env KANBOT_RUNNER_MAX, default 2)",
+    )
+    parser.add_argument(
+        "--timeout-minutes",
+        type=int,
+        default=int(env("KANBOT_RUN_TIMEOUT_MINUTES", "60")),
+        help="Stop a run after this long (env KANBOT_RUN_TIMEOUT_MINUTES, default 60)",
+    )
+    parser.add_argument("--interval", type=float, default=5, help="Seconds between checks")
+    parser.add_argument("--once", action="store_true", help="Make one pass, then exit")
+    args = parser.parse_args(argv)
+    runner = Runner(
+        Board(args.url), args.data_dir, args.claude, args.max_agents, args.timeout_minutes
+    )
+    print(f"{NAME} watching {args.url}, using {args.claude}", flush=True)
+    if args.once:
+        runner.tick()
+    else:
+        runner.forever(args.interval)
+
+
+if __name__ == "__main__":
+    main()

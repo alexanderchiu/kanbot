@@ -157,3 +157,25 @@ summary:hover { color: var(--text); }
   transform: translateX(-50%);
   animation: fade-in 140ms ease;
 }
+
+/* Agent runs */
+#runs-section { display: grid; gap: 6px; margin-bottom: 6px; }
+#runs-section[hidden] { display: none; }
+.runs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.runs-head .button { height: 28px; }
+.runs-head .button:disabled { color: var(--text-3); border-color: var(--line); cursor: default; }
+#runs { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+#runs:empty { display: none; }
+.run { padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--signal, var(--line-strong)); border-radius: var(--radius); }
+.run[data-run-status="queued"] { --signal: var(--line-strong); }
+.run[data-run-status="running"], .run[data-run-status="stopping"] { --signal: var(--hivis); }
+.run[data-run-status="finished"] { --signal: var(--green); }
+.run[data-run-status="failed"] { --signal: var(--danger); }
+.run-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--text-3); }
+.run-status { color: var(--text); font-size: 13px; font-weight: 700; }
+.run-branch { padding: 0 5px; background: var(--raised); border-radius: 4px; color: var(--text); font-size: 12px; }
+.run-stop { height: 24px; margin-left: auto; }
+.run-error { margin: 6px 0 0; color: var(--danger); }
+.run-summary { margin: 6px 0 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow-y: auto; }
+.run-log { margin-top: 6px; font-size: 12px; }
+.run-log pre { max-height: 240px; margin: 6px 0 0; padding: 8px; overflow: auto; background: var(--raised); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; }

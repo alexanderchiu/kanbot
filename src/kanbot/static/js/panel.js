@@ -4,6 +4,7 @@ import { api } from "./api.js";
 import { findFocusTarget, focusTarget } from "./board.js";
 import { timestamp } from "./format.js";
 import { refresh } from "./refresh.js";
+import { showRuns } from "./runs.js";
 import { ticketById, state } from "./state.js";
 import { showToast } from "./toast.js";
 
@@ -172,6 +173,7 @@ export function openPanel(ticket, status = "follow_up") {
   $("notes").replaceChildren();
   $("history").replaceChildren();
   if (ticket) loadActivity(ticket.id);
+  showRuns(ticket);
   dialog.showModal();
   form.elements.title.focus();
 }

@@ -63,6 +63,14 @@ API_DOCS = {
         '"/abs/path", "base_branch": "main", "max_agents": 1, "allowed_tools": "Read Edit"}. '
         "base_branch defaults to the repository's current branch.",
         "DELETE /api/projects/{name}": "Unlink a project. Its tickets keep their tag.",
+        "POST /api/tickets/{id}/run": "Queue an agent run on a ticket whose project is linked. "
+        "kanbot-runner picks it up and works on a local branch, kanbot/{id}.",
+        "GET /api/runs": "List runs, newest first. Filter with status (comma-separated), "
+        "ticket or project.",
+        "GET /api/runs/{id}": "Fetch one run.",
+        "PATCH /api/runs/{id}": 'Update a run. Send {"status": "stopping"} to stop it; '
+        "kanbot-runner reports its progress here.",
+        "GET /api/runs/{id}/log": "The end of a run's Claude Code output, as stream-json lines.",
         "POST /api/agent-events": "Report a Claude Code hook event. Used by the hooks that "
         "kanbot-hooks installs; agents don't call it directly. The reply can carry a "
         "message, such as a check-in question, that the hook shows the agent.",

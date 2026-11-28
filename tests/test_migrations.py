@@ -49,9 +49,9 @@ class MigrationsTest(SqliteBackend, unittest.TestCase):
         self.addCleanup(self.database.close)
 
     def test_new_database_is_at_head_and_matches_schema(self):
-        self.assertEqual(self.database.revisions(), (None, "0002"))
+        self.assertEqual(self.database.revisions(), (None, "0003"))
         self.database.upgrade()
-        self.assertEqual(self.database.revisions(), ("0002", "0002"))
+        self.assertEqual(self.database.revisions(), ("0003", "0003"))
         self.assertFalse(self.database.needs_upgrade())
         with self.database.engine.connect() as conn:
             diff = compare_metadata(MigrationContext.configure(conn), metadata)
@@ -83,7 +83,7 @@ class MigrationsTest(SqliteBackend, unittest.TestCase):
         for thread in threads:
             thread.join()
         self.assertEqual(errors, [])
-        self.assertEqual(self.database.revisions()[0], "0002")
+        self.assertEqual(self.database.revisions()[0], "0003")
 
 
 class LegacyFileTest(unittest.TestCase):
@@ -105,10 +105,10 @@ class LegacyFileTest(unittest.TestCase):
             conn.close()
             database = Database(path)
             try:
-                self.assertEqual(database.revisions(), ("legacy", "0002"))
+                self.assertEqual(database.revisions(), ("legacy", "0003"))
                 self.assertTrue(database.needs_upgrade())
                 database.upgrade()
-                self.assertEqual(database.revisions(), ("0002", "0002"))
+                self.assertEqual(database.revisions(), ("0003", "0003"))
             finally:
                 database.close()
             with Serving(path) as base:
@@ -126,9 +126,9 @@ class CliTest(unittest.TestCase):
     def test_migrate_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "a.db"
-            self.assertIn("upgraded to revision 0002", self.run_cli("migrate", "--db", str(path)))
+            self.assertIn("upgraded to revision 0003", self.run_cli("migrate", "--db", str(path)))
             # --db also works before the command.
-            self.assertIn("already at revision 0002", self.run_cli("--db", str(path), "migrate"))
+            self.assertIn("already at revision 0003", self.run_cli("--db", str(path), "migrate"))
 
 
 if __name__ == "__main__":

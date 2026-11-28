@@ -30,7 +30,7 @@ function statusText(project) {
 }
 
 function projectCard(project) {
-  const card = el("form", "project");
+  const card = el("form", "project-card");
   card.dataset.linked = project.registered ? (project.repo_status === "ok" ? "ok" : "broken") : "no";
   const head = el("div", "project-head");
   head.append(

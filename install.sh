@@ -16,13 +16,18 @@ uv=$(command -v uv)
 escape() { printf '%s' "$1" | sed 's/[&|\]/\\&/g; s/%/%%/g'; }
 
 mkdir -p "$unit_dir"
-sed -e "s|@REPO@|$(escape "$repo")|" -e "s|@UV@|$(escape "$uv")|" \
-  "$repo/systemd/kanbot.service" > "$unit_dir/kanbot.service"
-chmod 644 "$unit_dir/kanbot.service"
+# kanbot serves the board; kanbot-runner starts agents on runs queued from it.
+for unit in kanbot kanbot-runner; do
+  sed -e "s|@REPO@|$(escape "$repo")|" -e "s|@UV@|$(escape "$uv")|" \
+    "$repo/systemd/$unit.service" > "$unit_dir/$unit.service"
+  chmod 644 "$unit_dir/$unit.service"
+done
 
 systemctl --user daemon-reload
-systemctl --user enable --quiet kanbot
+systemctl --user enable --quiet kanbot kanbot-runner
 systemctl --user restart kanbot
+# Restarting the runner leaves running agents alone (KillMode=process).
+systemctl --user restart kanbot-runner
 
 # A failed start only shows up once the process has tried to bind the port.
 for _ in {1..15}; do

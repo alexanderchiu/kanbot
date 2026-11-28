@@ -12,6 +12,7 @@ dependencies = [
 [project.scripts]
 kanbot = "kanbot.cli:main"
 kanbot-hooks = "kanbot.hook_install:main"
+kanbot-runner = "kanbot.runner:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14"]

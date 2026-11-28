@@ -11,6 +11,8 @@ All notable changes to Kanbot. The format follows [Keep a Changelog](https://kee
 
 ### Added
 
+- Projects: link project tags to local git repositories, in a new **Projects** tab and `/api/projects/{name}`.
+- Agent runs: **Run with agent** on a ticket queues a run, and the new `kanbot-runner` service starts Claude Code on it in a git worktree on a local branch, `kanbot/<ticket>`, then records the commits and summary. See [docs/runner.md](docs/runner.md).
 - Hourly check-ins: the server adds a note asking about assigned tickets that have sat in progress or blocked for an hour without changes, and agents with the hooks see the question in their session. `--checkin-minutes` / `KANBOT_CHECKIN_MINUTES` sets the period, `0` turns it off.
 
 ### Changed

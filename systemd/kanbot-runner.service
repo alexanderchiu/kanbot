@@ -1,0 +1,17 @@
+[Unit]
+Description=Kanbot runner: starts Claude Code agents on queued tickets
+After=kanbot.service
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=@REPO@
+EnvironmentFile=-%h/.config/kanbot.env
+ExecStart="@UV@" run --quiet kanbot-runner
+Restart=on-failure
+RestartSec=10
+# Leave running agents alone when the runner restarts; it picks them up again by
+# process ID and log file.
+KillMode=process
+
+[Install]
+WantedBy=default.target
