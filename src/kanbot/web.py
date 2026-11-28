@@ -34,6 +34,7 @@ from kanbot.tickets import (
     list_tickets,
     update_ticket,
 )
+from kanbot.wiki import list_wiki, read_page, search_wiki, template, ticket_for_claude_md
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 MAX_BODY = 1024 * 1024
@@ -49,6 +50,8 @@ RUN_REVIEW_PATH = re.compile(r"^/api/runs/(\d{1,18})/review$")
 REVIEW_PATH = re.compile(r"^/api/reviews/(\d{1,18})$")
 REVIEW_DIFF_PATH = re.compile(r"^/api/reviews/(\d{1,18})/diff$")
 REVIEW_DECIDE_PATH = re.compile(r"^/api/reviews/(\d{1,18})/decision$")
+WIKI_PAGE_PATH = re.compile(r"^/api/wiki/([^/]{1,200})/page$")
+WIKI_TICKET_PATH = re.compile(r"^/api/wiki/([^/]{1,200})/claude-md-ticket$")
 STATIC_PREFIX = "/static/"
 # A comment line on idle event streams, so dead connections are noticed and closed.
 HEARTBEAT_SECONDS = 15
@@ -214,6 +217,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, review_diff(db, int(review[1])))
         if (review := REVIEW_DECIDE_PATH.match(path)) and method == "POST":
             return self.send_json(200, decide(db, int(review[1]), self.read_body()))
+        if path.startswith("/api/wiki"):
+            params = {k: v[-1] for k, v in parse_qs(url.query).items()}
+            if method == "GET" and path == "/api/wiki":
+                return self.send_json(200, list_wiki(db))
+            if method == "GET" and path == "/api/wiki/search":
+                return self.send_json(200, search_wiki(db, params))
+            if method == "GET" and path == "/api/wiki/template":
+                return self.send_json(200, template(params.get("project", "project")))
+            if method == "GET" and (page := WIKI_PAGE_PATH.match(path)):
+                if "path" not in params:
+                    raise ApiError(400, "Give the page as ?path=.")
+                return self.send_json(200, read_page(db, unquote(page[1]), params["path"]))
+            if method == "POST" and (wiki := WIKI_TICKET_PATH.match(path)):
+                return self.send_json(201, ticket_for_claude_md(db, unquote(wiki[1])))
         if path == "/api/agent-events" and method == "POST":
             result = record_event(db, self.read_body(), self.server.checkins)
             if "ignored" in result:

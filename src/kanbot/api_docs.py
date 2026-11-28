@@ -74,6 +74,14 @@ API_DOCS = {
         "GET /api/reviews": "List reviews of agent branches, flagged high-risk ones first. "
         "open=true keeps those still waiting on a decision; also status and ticket.",
         "GET /api/reviews/{id}/diff": "The branch's diff, stat and commits against its base.",
+        "GET /api/wiki": "Each linked project's wiki pages (CLAUDE.md, README.md, docs/*.md) "
+        "and which template sections its CLAUDE.md lacks.",
+        "GET /api/wiki/search": "Full-text search of every wiki page: ?q=words, optional "
+        "project. Use it to find shared context before starting work.",
+        "GET /api/wiki/{project}/page": "Read one page: ?path=docs/setup.md.",
+        "GET /api/wiki/template": "The common CLAUDE.md template, for ?project=name.",
+        "POST /api/wiki/{project}/claude-md-ticket": "File a ticket to write or complete the "
+        "project's CLAUDE.md from the template.",
         "POST /api/reviews/{id}/decision": 'Decide on a reviewed branch: {"action": "merge"}, '
         '"pull_request", "send_back" or "discard". Meant for the user, from the Reviews tab.',
         "POST /api/agent-events": "Report a Claude Code hook event. Used by the hooks that "
