@@ -114,6 +114,20 @@ def make_worktree(repo, path, branch, base):
         git(repo, "worktree", "add", "-b", branch, str(path), base)
 
 
+def command_rules(project):
+    """How to tell an agent which project commands it may run. Permission rules match
+    the command's start, so improvised flags, pipes or && chains get refused."""
+    rules = [r for r in split_rules(project.get("allowed_tools")) if r.startswith("Bash(")]
+    if not rules:
+        return "- You can't run the project's tests here; say so in your summary."
+    commands = "\n".join(f"    {r[5:-1].replace(':*', ' ...')}" for r in rules)
+    return (
+        "- To run the project's checks you may use these commands, exactly as written and on their"
+        " own, with no extra flags before the arguments, pipes, redirects or && chains."
+        " Anything else is refused:\n" + commands
+    )
+
+
 def prompt(ticket, run, project, board_url):
     notes = "\n".join(
         f"- {n['created_at']} {n['author'] or 'someone'}: {n['body']}" for n in ticket["notes"]
@@ -134,6 +148,7 @@ You are in a git worktree of the {project["name"]} repository, on the local bran
 CLAUDE.md.
 
 - Do the work the ticket describes, with tests where the project has them.
+{command_rules(project)}
 - Commit your changes on this branch in small, clear commits. Never push, merge, rebase
   onto another branch, or switch branches. A reviewer reads the branch afterwards.
 - Don't download or install software, change settings outside this worktree, or do
@@ -178,7 +193,7 @@ REVIEW_TOOLS = (
 )
 
 
-def review_prompt(ticket, base, branch):
+def review_prompt(ticket, base, branch, project=None):
     """Only the ticket, on purpose: the reviewer judges the change against what was asked,
     without the author's notes or reasoning."""
     return f"""Review a change made by another agent. You are seeing only the ticket it worked from.
@@ -189,6 +204,7 @@ Ticket #{ticket["id"]}: {ticket["title"]}
 The change is the branch {branch}, compared with {base}. Read it with
 `git diff {base}...{branch}` and `git log {base}..{branch}`, and read any files you need.
 Don't change anything.
+{command_rules(project or {})}
 
 Judge whether the change does what the ticket asks, and look for bugs, security
 problems, missing tests and anything surprising. Then rate its risk:
@@ -208,7 +224,7 @@ End your reply with a JSON block and nothing after it:
 """
 
 
-def review_command(claude, text, session_id):
+def review_command(claude, text, session_id, project=None):
     return [
         claude,
         "-p",
@@ -224,6 +240,8 @@ def review_command(claude, text, session_id):
         "NotebookEdit",
         "--allowedTools",
         *REVIEW_TOOLS,
+        # The project's own commands, such as its tests, so the reviewer can run them.
+        *[r for r in split_rules((project or {}).get("allowed_tools")) if r.startswith("Bash(")],
     ]
 
 
@@ -343,8 +361,17 @@ class Runner:
         try:
             self.board.call("POST", f"/api/tickets/{ticket_id}/claim", {"assignee": NAME})
         except BoardError as error:
-            self.fail(run, f"Couldn't claim the ticket: {error}")
-            return None
+            if error.status != 409:
+                self.fail(run, f"Couldn't claim the ticket: {error}")
+                return None
+            # Someone asked for this run, so take over a ticket that's merely assigned,
+            # but never one that's being worked on.
+            ticket = self.board.call("GET", f"/api/tickets/{ticket_id}")
+            if ticket["status"] == "in_progress":
+                self.fail(run, f"{ticket['assignee']} is working on it (In progress).")
+                return None
+            self.board.call("PATCH", f"/api/tickets/{ticket_id}", {"assignee": NAME, "actor": NAME})
+            self.board.note(ticket_id, f"Took the ticket over from {ticket['assignee']} for a run.")
         try:
             self.board.call(
                 "PATCH", f"/api/tickets/{ticket_id}", {"status": "in_progress", "actor": NAME}
@@ -499,10 +526,12 @@ class Runner:
             session_id = str(uuid.uuid4())
             log_path = self.data_dir / "reviews" / f"{review['id']}.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
+            project = self.projects().get(review["project"], {})
             command = review_command(
                 self.claude,
-                review_prompt(ticket, review["base_branch"], review["branch"]),
+                review_prompt(ticket, review["base_branch"], review["branch"], project),
                 session_id,
+                project,
             )
             with open(log_path, "ab") as log:
                 child = subprocess.Popen(

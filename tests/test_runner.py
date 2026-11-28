@@ -452,3 +452,41 @@ class AutoMergeTest(RunnerBase):
         self.assertIsNone(review["outcome"])
         notes = self.call("GET", f"/api/tickets/{other}")[1]["notes"]
         self.assertIn("Couldn't merge kanbot/", notes[-1]["body"])
+
+
+class TakeOverTest(RunnerBase):
+    def test_a_run_takes_over_an_assigned_ticket_but_not_one_in_progress(self):
+        ticket_id = self.ticket()
+        self.call("POST", f"/api/tickets/{ticket_id}/claim", {"assignee": "someone"})
+        run_id = self.queue(ticket_id)
+        self.runner.tick()
+        self.assertEqual(self.get_run(run_id)["status"], "running")
+        ticket = self.call("GET", f"/api/tickets/{ticket_id}")[1]
+        self.assertEqual(ticket["assignee"], "kanbot-runner")
+        self.assertIn("Took the ticket over from someone", ticket["notes"][0]["body"])
+        self.wait_for_exit()
+
+        busy = self.ticket("busy")
+        self.call("PATCH", f"/api/tickets/{busy}", {"status": "in_progress", "assignee": "ana"})
+        busy_run = self.queue(busy)
+        self.runner.tick()
+        run = self.get_run(busy_run)
+        self.assertEqual(
+            (run["status"], run["error"]), ("failed", "ana is working on it (In progress).")
+        )
+
+    def test_prompts_list_the_allowed_commands(self):
+        from kanbot.runner import prompt, review_command, review_prompt
+
+        project = {
+            "name": "atlas",
+            "base_branch": "main",
+            "allowed_tools": "Read\nBash(uv run pytest:*)",
+        }
+        ticket = {"id": 1, "title": "T", "priority": "low", "description": "", "notes": []}
+        self.assertIn("    uv run pytest ...", prompt(ticket, {"branch": "kanbot/1"}, project, "x"))
+        self.assertIn("    uv run pytest ...", review_prompt(ticket, "main", "kanbot/1", project))
+        self.assertIn("Bash(uv run pytest:*)", review_command("claude", "p", "s", project))
+        self.assertNotIn("Read", review_command("claude", "p", "s", project)[-1:])
+        bare = prompt(ticket, {"branch": "kanbot/1"}, {**project, "allowed_tools": ""}, "x")
+        self.assertIn("can't run the project's tests", bare)
