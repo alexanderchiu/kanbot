@@ -43,6 +43,13 @@ function projectCard(project) {
   });
   const branch = input("base_branch", project.base_branch, { placeholder: "current branch", spellcheck: false });
   const agents = input("max_agents", project.max_agents ?? 1, { type: "number", min: 0, max: 10 });
+  const pickup = el("input", "switch");
+  pickup.type = "checkbox";
+  pickup.name = "auto_pickup";
+  pickup.checked = Boolean(project.auto_pickup);
+  const pickupWrap = el("span", "project-switch");
+  pickupWrap.append(pickup, el("span", "", pickup.checked ? "On" : "Off"));
+  pickup.addEventListener("change", () => { pickupWrap.lastChild.textContent = pickup.checked ? "On" : "Off"; });
   const tools = el("textarea", "control project-tools");
   tools.name = "allowed_tools";
   tools.value = project.allowed_tools ?? "";
@@ -54,6 +61,7 @@ function projectCard(project) {
     field("Repository", path),
     field("Base branch", branch),
     field("Agents at once", agents, "0 pauses agents here"),
+    field("Auto pickup", pickupWrap, "Run ready tickets without asking"),
     field("Allowed tools", tools, "Claude Code permission rules, one per line"),
   );
   const actions = el("div", "project-actions");
@@ -82,6 +90,7 @@ function projectCard(project) {
       base_branch: branch.value.trim() || null,
       max_agents: Number(agents.value),
       allowed_tools: tools.value,
+      auto_pickup: pickup.checked,
     };
     try {
       await api("PUT", `/api/projects/${encodeURIComponent(project.name)}`, body);

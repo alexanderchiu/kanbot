@@ -14,7 +14,9 @@ body[data-view="projects"] header #filter { display: none; }
 .project-status { margin-left: auto; color: var(--text-2); font-size: 13px; font-weight: 600; }
 .project-card[data-linked="ok"] .project-status { color: var(--green); }
 .project-card[data-linked="broken"] .project-status { color: var(--danger); }
-.project-fields { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; margin-top: 10px; }
+.project-fields { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; margin-top: 10px; }
+.project-switch { display: inline-flex; align-items: center; gap: 8px; height: 32px; color: var(--text-2); font-weight: 600; }
+.project-switch .switch { margin: 0; }
 .project-fields .project-field:last-child { grid-column: 1 / -1; }
 .project-field { display: grid; gap: 4px; min-width: 0; }
 .project-label { color: var(--text-3); font-size: 12px; font-weight: 600; }

@@ -3,10 +3,10 @@
 // down, views poll as often as they used to.
 import { FALLBACK_POLL_MS, POLL_MS } from "./constants.js";
 
-const handlers = { tickets: new Set(), agents: new Set() };
+const handlers = { tickets: new Set(), agents: new Set(), activity: new Set() };
 let connected = false;
 
-// Run fn for each change of these kinds ("tickets", "agents").
+// Run fn for each change of these kinds ("tickets", "agents", "activity").
 export function onChange(kinds, fn) {
   const run = coalesce(fn);
   for (const kind of kinds) handlers[kind].add(run);
