@@ -11,6 +11,9 @@ board through its HTTP API like any agent. For each queued run it:
 4. when the session ends, counts the branch's commits, records Claude's final message
    and adds a note to the ticket.
 
+Each pass also sends the board a heartbeat and runs the scheduler's due jobs (see
+scheduler.py).
+
 Branches are never pushed or merged. Agents are started in their own process group and
 tracked by process ID and log file, so restarting the runner doesn't stop them.
 """
@@ -31,6 +34,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from kanbot.projects import split_rules
+from kanbot.scheduler import Scheduler
 
 NAME = "kanbot-runner"
 # What every agent may do, on top of the project's allowed tools: work with git
@@ -340,12 +344,35 @@ class Runner:
         self.max_agents = max_agents
         self.timeout = timeout_minutes * 60
         self.children = {}
+        self.interval = None
+        self.scheduler = Scheduler(self)
 
     def projects(self):
         return {p["name"]: p for p in self.board.call("GET", "/api/projects") if p["registered"]}
 
+    def heartbeat(self):
+        """Tell the board this runner is alive, for the Activity tab."""
+        self.board.call(
+            "POST",
+            "/api/runner/heartbeat",
+            {
+                "pid": os.getpid(),
+                "max_agents": self.max_agents,
+                "interval": self.interval,
+                "data_dir": str(self.data_dir),
+                "timeout_minutes": self.timeout // 60,
+                "auto_merge": self.auto_merge,
+            },
+        )
+
     def tick(self):
-        """One pass: look after running agents, then start queued runs there's room for."""
+        """One pass: look after running agents, start queued runs there's room for, then
+        run the scheduler's due jobs."""
+        self.heartbeat()
+        self.start_queued()
+        self.scheduler.run_due()
+
+    def start_queued(self):
         runs = self.board.call("GET", "/api/runs?status=queued,running,stopping")
         for run in runs:
             if run["status"] in ("running", "stopping"):
@@ -663,6 +690,7 @@ class Runner:
             )
 
     def forever(self, interval):
+        self.interval = interval
         while True:
             try:
                 self.tick()

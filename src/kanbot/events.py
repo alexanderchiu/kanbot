@@ -1,13 +1,14 @@
 """Change notifications for browsers, sent as server-sent events from GET /api/events.
 
-After each successful write the server publishes what changed: "tickets" or "agents".
+After each successful write the server publishes what changed: "tickets", "agents" or
+"activity" (the scheduler's jobs).
 Pages listening to the stream then refetch at once, rather than waiting for a poll.
 """
 
 import queue
 import threading
 
-KINDS = ("tickets", "agents")
+KINDS = ("tickets", "agents", "activity")
 
 
 class Changes:

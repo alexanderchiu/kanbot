@@ -8,12 +8,14 @@ from importlib import resources
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from kanbot import __version__
+from kanbot.activity import activity, record_heartbeat
 from kanbot.agents import delete_agent, list_agents, record_event
 from kanbot.api_docs import API_DOCS
-from kanbot.checkins import Checkins
+from kanbot.checkins import Checkins, checkins_request
 from kanbot.db import Database
 from kanbot.errors import ApiError
 from kanbot.events import Changes
+from kanbot.jobs import ensure_jobs, list_jobs, record_job_run, update_job
 from kanbot.projects import delete_project, get_project, list_projects, save_project
 from kanbot.reviews import (
     decide,
@@ -50,6 +52,8 @@ RUN_REVIEW_PATH = re.compile(r"^/api/runs/(\d{1,18})/review$")
 REVIEW_PATH = re.compile(r"^/api/reviews/(\d{1,18})$")
 REVIEW_DIFF_PATH = re.compile(r"^/api/reviews/(\d{1,18})/diff$")
 REVIEW_DECIDE_PATH = re.compile(r"^/api/reviews/(\d{1,18})/decision$")
+JOB_PATH = re.compile(r"^/api/jobs/([a-z_]{1,50})$")
+JOB_RUNS_PATH = re.compile(r"^/api/jobs/([a-z_]{1,50})/runs$")
 WIKI_PAGE_PATH = re.compile(r"^/api/wiki/([^/]{1,200})/page$")
 WIKI_TICKET_PATH = re.compile(r"^/api/wiki/([^/]{1,200})/claude-md-ticket$")
 STATIC_PREFIX = "/static/"
@@ -165,7 +169,29 @@ class Handler(BaseHTTPRequestHandler):
             return self.stream_events()
         if method != "GET":
             # What a successful write here changes; announced once the reply has gone.
-            self.changed = "agents" if path.startswith("/api/agent") else "tickets"
+            if path.startswith("/api/agent"):
+                self.changed = "agents"
+            elif path.startswith("/api/jobs"):
+                self.changed = "activity"
+            else:
+                self.changed = "tickets"
+        if path == "/api/runner/heartbeat" and method == "POST":
+            # Every few seconds, and only the Activity tab cares, which polls for it.
+            self.changed = None
+            return self.send_json(200, record_heartbeat(db, self.read_body()))
+        if path == "/api/activity" and method == "GET":
+            return self.send_json(200, activity(db))
+        if path == "/api/jobs" and method == "GET":
+            return self.send_json(200, list_jobs(db))
+        if (job := JOB_PATH.match(path)) and method == "PATCH":
+            return self.send_json(200, update_job(db, job[1], self.read_body()))
+        if (job := JOB_RUNS_PATH.match(path)) and method == "POST":
+            return self.send_json(201, record_job_run(db, job[1], self.read_body()))
+        if path == "/api/checkins" and method == "POST":
+            result = checkins_request(db, self.read_body())
+            if not result["asked"]:
+                self.changed = None
+            return self.send_json(200, result)
         if path == "/api/tickets":
             if method == "GET":
                 return self.send_json(200, list_tickets(db, url.query))
@@ -308,33 +334,31 @@ class Server(ThreadingHTTPServer):
 
     def server_close(self):
         super().server_close()
-        if self.checkins is not None:
-            self.checkins.stop()
         if self.changes is not None:
             self.changes.close()
         if self.db is not None:
             self.db.close()
 
 
-def make_server(database, port, backup_dir=None, checkin_minutes=0):
+def make_server(database, port, backup_dir=None, checkin_minutes=None):
     """Serve a SQLite database, given as a Database or a file path, on localhost.
 
-    With checkin_minutes, quiet in-progress and blocked tickets are asked about on that
-    period (see checkins.py); 0 turns that off.
+    checkin_minutes is the check-in job's interval when the board first creates it (see
+    jobs.py); 0 creates it switched off. kanbot-runner's scheduler runs the jobs.
     """
     # Bind first: if the port is taken, another server is using the database.
     server = Server(("127.0.0.1", port), Handler)
     try:
         server.db = database if isinstance(database, Database) else Database(database)
         server.changes = Changes()
-        server.checkins = Checkins(server.db, server.changes, checkin_minutes)
+        server.checkins = Checkins(server.db)
         if backup_dir:
             # Back up before migrating, so a bad upgrade can be undone. A migration always
             # gets a fresh copy, because a restored file's old mtime can look unchanged.
             server.db.backup(backup_dir, force=server.db.needs_upgrade())
         server.db.upgrade()
+        ensure_jobs(server.db, checkin_minutes)
     except BaseException:
         server.server_close()
         raise
-    server.checkins.start()
     return server

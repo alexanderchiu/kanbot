@@ -29,6 +29,8 @@ Agents create and update tickets through a JSON API while they work, and you wat
 - **Live updates:** changes appear straight away, without reloading, pushed from the server as server-sent events.
 - **Projects:** link each project tag to its git repository on this machine, in the **Projects** tab, so agents run by Kanbot know where to work.
 - **Agent runs:** press **Run with agent** on a ticket, and `kanbot-runner` starts Claude Code on it in a separate worktree and local branch. A second agent then reviews the branch, seeing only the ticket, and the **Reviews** tab shows the diff, flags high-risk changes, and lets you merge, open a pull request, send it back or discard it. See [docs/runner.md](docs/runner.md).
+- **Scheduled jobs:** `kanbot-runner` runs recurring jobs itself, without cron: hourly check-ins on quiet tickets, an audit that frees tickets left in progress with no run, and, for projects that opt in, picking up ready tickets automatically. See [docs/scheduler.md](docs/scheduler.md).
+- **Activity:** one tab showing whether the runner is alive, the runs and reviews going and queued, with why each queued run waits, the jobs, which you can switch, retime or run now, and a feed of recent events.
 - **Wiki:** each linked project's `CLAUDE.md` and docs in one place, searchable, and checked against a common template. See [docs/wiki.md](docs/wiki.md).
 - **Search and shortcuts:** search, project filters, and `N` and `/` keyboard shortcuts.
 - **Local only:** a single Python process on your machine, with the data in one SQLite file and versioned schema migrations. It answers on localhost only.
@@ -67,7 +69,7 @@ Options: `--port`, `--db` (the SQLite file; the default is `kanban.db` in the fo
 
 Install Claude Code hooks with `uv run kanbot-hooks install` to have each session report what it's doing: its state, model, ticket, working time, turns, tool calls and tokens, and whether it's waiting for your input or stopped by a usage limit. Prompts and tool output are never stored. See [docs/agent-hooks.md](docs/agent-hooks.md).
 
-Every hour, the board also asks about assigned tickets that have sat in progress or blocked for an hour without changes. It adds a note asking whether the work is still going, and agents with the hooks see the question in their session. See [Check-ins](docs/api.md#check-ins).
+Every hour, the runner's scheduler also asks about assigned tickets that have sat in progress or blocked for an hour without changes. It adds a note asking whether the work is still going, and agents with the hooks see the question in their session. See [Check-ins](docs/api.md#check-ins).
 
 ## Backups
 

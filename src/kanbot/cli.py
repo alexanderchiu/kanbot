@@ -40,9 +40,11 @@ def main(argv=None):
         "--checkin-minutes",
         type=int,
         default=int(env("KANBOT_CHECKIN_MINUTES", str(DEFAULT_MINUTES))),
-        help="Ask about assigned in-progress and blocked tickets that have been quiet this "
-        f"long, on the same period (default {DEFAULT_MINUTES}; 0 turns it off; env "
-        "KANBOT_CHECKIN_MINUTES)",
+        help="The check-in job's interval when the board first creates it: ask about "
+        "assigned in-progress and blocked tickets that have been quiet this long, on the "
+        f"same period (default {DEFAULT_MINUTES}; 0 creates the job switched off; env "
+        "KANBOT_CHECKIN_MINUTES). After that, change it in the Activity tab or "
+        "PATCH /api/jobs/checkins. kanbot-runner runs the job.",
     )
     commands = parser.add_subparsers(dest="command", title="commands", metavar="")
     commands.add_parser(

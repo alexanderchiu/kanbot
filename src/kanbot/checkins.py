@@ -1,7 +1,8 @@
 """Check-ins: ask whoever holds a quiet in-progress or blocked ticket whether it's still live.
 
-A background job in the server looks at assigned tickets that are in progress or blocked
-and haven't changed for a while, and adds a note from "kanbot" asking about them. The
+The scheduler in kanbot-runner calls POST /api/checkins on the check-in job's interval
+(see jobs.py). The board then looks at assigned tickets that are in progress or blocked
+and haven't changed for that long, and adds a note from "kanbot" asking about them. The
 question shows on the board, and agents with Kanbot's hooks also see it in their session
 (see message_for), so they can say where it stands or move the ticket on.
 
@@ -11,17 +12,14 @@ been quiet for another full period. Unassigned tickets are left alone: a blocked
 with no assignee is usually waiting on a person, not an agent.
 """
 
-import logging
 import threading
 from datetime import UTC, datetime, timedelta
 
 from kanbot.db import now
+from kanbot.errors import ApiError
 
 AUTHOR = "kanbot"
 DEFAULT_MINUTES = 60
-# The first run waits a little, so restarting the server doesn't ask about everything
-# straight away.
-FIRST_RUN_SECONDS = 300
 QUESTIONS = {
     "in_progress": (
         "Check-in: are you still working on this? If so, add a note saying where it"
@@ -32,7 +30,6 @@ QUESTIONS = {
         " If not, move it on."
     ),
 }
-log = logging.getLogger(__name__)
 
 # The ticket's newest note, when that note is an unanswered check-in. A note updates the
 # ticket's updated_at, so any later change to the ticket leaves updated_at past it.
@@ -82,37 +79,24 @@ def run_checkins(db, minutes=DEFAULT_MINUTES):
     return asked
 
 
-class Checkins:
-    """Runs run_checkins every period on a daemon thread, and remembers which agent
-    sessions have already been shown each question."""
+def checkins_request(db, body):
+    """POST /api/checkins: {"minutes": n} asks about tickets quiet for that long."""
+    body = body if isinstance(body, dict) else {}
+    if unknown := set(body) - {"minutes"}:
+        raise ApiError(400, f"Unknown fields: {', '.join(sorted(unknown))}.")
+    minutes = body.get("minutes", DEFAULT_MINUTES)
+    if type(minutes) is not int or minutes < 1:
+        raise ApiError(400, "minutes must be a whole number of at least 1.")
+    return {"asked": run_checkins(db, minutes)}
 
-    def __init__(self, db, changes, minutes=DEFAULT_MINUTES, first_run=FIRST_RUN_SECONDS):
-        self.db, self.changes, self.minutes, self.first_run = db, changes, minutes, first_run
-        self.stopped = threading.Event()
+
+class Checkins:
+    """Remembers which agent sessions have already been shown each check-in question."""
+
+    def __init__(self, db):
+        self.db = db
         self.lock = threading.Lock()
         self.shown = set()
-        self.thread = None
-
-    def start(self):
-        if self.minutes and self.minutes > 0:
-            self.thread = threading.Thread(target=self.loop, daemon=True)
-            self.thread.start()
-
-    def stop(self):
-        self.stopped.set()
-
-    def loop(self):
-        wait = self.first_run
-        while not self.stopped.wait(wait):
-            wait = self.minutes * 60
-            try:
-                asked = run_checkins(self.db, self.minutes)
-            except Exception as error:
-                log.warning("Couldn't run check-ins: %r", error)
-                continue
-            if asked:
-                log.info("Asked for check-ins on tickets %s", asked)
-                self.changes.publish("tickets")
 
     def message_for(self, session_key, ticket_id):
         """The open question on the session's ticket, once per session and question."""

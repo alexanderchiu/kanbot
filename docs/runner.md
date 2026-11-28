@@ -42,10 +42,14 @@ The ticket panel lists the ticket's runs, with their status, branch, commits, su
 
 Set them in `~/.config/kanbot.env` and run `./install.sh`.
 
+## Scheduled jobs
+
+The runner also runs the board's recurring jobs: the hourly check-ins, an audit that frees tickets left in progress with no run, and, for projects that opt in with **Auto pickup**, picking up ready tickets on its own. See [scheduler.md](scheduler.md). The **Activity** tab shows the runner, its runs and reviews, the jobs and recent events.
+
 ## Permissions
 
 Agents run without a terminal, so they can't ask you to approve a tool. They may read and edit files in their worktree, run `git status`, `diff`, `log`, `add` and `commit`, and call the board's ticket API. Anything else must be listed in the project's **Allowed tools**, as Claude Code permission rules such as `Bash(uv run pytest:*)`. Other tools are refused, and the agent carries on without them or blocks the ticket.
 
 ## The service
 
-Check it with `systemctl --user status kanbot-runner` and `journalctl --user -u kanbot-runner -f`. Restarting it leaves running agents alone: it finds them again by process ID and log file. Run logs are in `~/.local/share/kanbot/runs/`.
+Check it with `systemctl --user status kanbot-runner` and `journalctl --user -u kanbot-runner -f`, or in the **Activity** tab, which says **Runner not running** when its heartbeat stops. Restarting it leaves running agents alone: it finds them again by process ID and log file. Run logs are in `~/.local/share/kanbot/runs/`.

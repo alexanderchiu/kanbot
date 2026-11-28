@@ -2,6 +2,7 @@ import io
 import json
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from contextlib import redirect_stdout
 from unittest import mock
@@ -22,8 +23,8 @@ class CheckinsTest(SqliteBackend, unittest.TestCase):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
-        # The server's own job is off by default; tests drive one by hand.
-        self.server.checkins = Checkins(self.server.db, self.server.changes, minutes=60)
+        # Fresh, so each test's sessions see each question once.
+        self.server.checkins = Checkins(self.server.db)
 
     def call(self, method, path, body=None):
         data = json.dumps(body).encode() if body is not None else None
@@ -110,24 +111,24 @@ class CheckinsTest(SqliteBackend, unittest.TestCase):
         body = {"session_id": session, "hook_event_name": name, "cwd": "/work", **fields}
         return self.call("POST", "/api/agent-events", body)
 
-    def test_job_runs_on_its_period_and_stops(self):
+    def test_the_scheduler_asks_through_the_api(self):
         ticket = self.ticket(status="in_progress", assignee="bot")
-        job = Checkins(self.store, self.server.changes, minutes=60, first_run=0.05)
-        job.start()
-        self.addCleanup(job.stop)
-        for _ in range(100):
-            if self.notes(ticket):
-                break
-            threading.Event().wait(0.05)
+        recent = self.ticket(status="in_progress", assignee="bot")
+        self.quiet(recent, minutes=20)
+        # The job's interval is also how long a ticket must have been quiet.
+        self.assertEqual(self.call("POST", "/api/checkins", {"minutes": 60}), {"asked": [ticket]})
+        self.assertEqual(self.call("POST", "/api/checkins", {"minutes": 10}), {"asked": [recent]})
         self.assertEqual(len(self.notes(ticket)), 1)
-        job.stop()
-        job.thread.join(2)
-        self.assertFalse(job.thread.is_alive())
 
-    def test_zero_minutes_turns_the_job_off(self):
-        job = Checkins(self.store, self.server.changes, minutes=0)
-        job.start()
-        self.assertIsNone(job.thread)
+    def test_checkins_request_is_checked(self):
+        for body in ({"minutes": 0}, {"minutes": "60"}, {"every": 5}):
+            request = urllib.request.Request(
+                self.base + "/api/checkins", data=json.dumps(body).encode(), method="POST"
+            )
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(request)
+            caught.exception.close()
+            self.assertEqual(caught.exception.code, 400)
 
 
 class HookOutputTest(unittest.TestCase):

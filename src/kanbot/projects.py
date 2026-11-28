@@ -12,7 +12,7 @@ from pathlib import Path
 from kanbot.db import now
 from kanbot.errors import ApiError
 
-FIELDS = ("repo_path", "base_branch", "max_agents", "allowed_tools")
+FIELDS = ("repo_path", "base_branch", "max_agents", "allowed_tools", "auto_pickup")
 MAX_AGENTS_LIMIT = 10
 
 
@@ -104,10 +104,11 @@ def list_projects(db):
             if name in registered:
                 row = registered[name]
                 project.update({field: row[field] for field in FIELDS})
+                project["auto_pickup"] = bool(row["auto_pickup"])
                 project["registered"] = True
                 project["repo_status"] = repo_status(row["repo_path"], row["base_branch"])
             else:
-                project.update(dict.fromkeys(FIELDS))
+                project.update(dict.fromkeys(FIELDS), auto_pickup=False)
                 project["registered"] = False
                 project["suggested_path"] = suggested_path(conn, name, roots)
             result.append(project)
@@ -163,6 +164,10 @@ def validate(name, body, existing):
     if not isinstance(tools, str):
         raise ApiError(400, "allowed_tools must be a string of Claude Code tool rules.")
     fields["allowed_tools"] = "\n".join(split_rules(tools))
+
+    if "auto_pickup" in body and not isinstance(body["auto_pickup"], bool):
+        raise ApiError(400, "auto_pickup must be true or false.")
+    fields["auto_pickup"] = bool(fields.get("auto_pickup"))
     return fields
 
 
@@ -180,14 +185,14 @@ def save_project(db, name, body):
             conn.execute(
                 "UPDATE projects SET repo_path = :repo_path, base_branch = :base_branch,"
                 " max_agents = :max_agents, allowed_tools = :allowed_tools,"
-                " updated_at = :stamp WHERE name = :name",
+                " auto_pickup = :auto_pickup, updated_at = :stamp WHERE name = :name",
                 params,
             )
         else:
             conn.execute(
                 "INSERT INTO projects (name, repo_path, base_branch, max_agents, allowed_tools,"
-                " created_at, updated_at) VALUES (:name, :repo_path, :base_branch, :max_agents,"
-                " :allowed_tools, :stamp, :stamp)",
+                " auto_pickup, created_at, updated_at) VALUES (:name, :repo_path, :base_branch,"
+                " :max_agents, :allowed_tools, :auto_pickup, :stamp, :stamp)",
                 params,
             )
     return get_project(db, name)

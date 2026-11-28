@@ -47,7 +47,9 @@ API_DOCS = {
         "POST /api/tickets/{id}/notes": 'Add a note with {"body": "text", "author": '
         '"name"}. Notes are append-only, so use them for progress, handoffs and the '
         "reason a ticket is blocked or cancelled. A note from kanbot is a check-in on "
-        "a quiet in-progress or blocked ticket: answer it with a note or a status change.",
+        "a quiet in-progress or blocked ticket: answer it with a note or a status change. "
+        'A note from kanbot-runner starting "Audit:" flags in-progress work whose agent '
+        "session has ended: move the ticket on if nobody is working on it.",
         "PATCH /api/tickets/{id}": "Change any ticket fields. To move a ticket, send "
         '{"status": "done"}. To cancel one and keep it on record, send '
         '{"status": "cancelled"}. Add "actor": "name" to record who made the change.',
@@ -56,12 +58,15 @@ API_DOCS = {
         "with PATCH, which overrides the current holder.",
         "DELETE /api/tickets/{id}": "Delete a ticket permanently.",
         "GET /api/projects": "List project tags in use or linked, with ticket counts and, "
-        "when linked, repo_path, base_branch, max_agents, allowed_tools and repo_status; "
+        "when linked, repo_path, base_branch, max_agents, allowed_tools, auto_pickup and "
+        "repo_status; "
         "unlinked tags may carry a suggested_path.",
         "GET /api/projects/{name}": "Fetch one project.",
         "PUT /api/projects/{name}": 'Link a project tag to a local git repository: {"repo_path": '
-        '"/abs/path", "base_branch": "main", "max_agents": 1, "allowed_tools": "Read Edit"}. '
-        "base_branch defaults to the repository's current branch.",
+        '"/abs/path", "base_branch": "main", "max_agents": 1, "allowed_tools": "Read Edit", '
+        '"auto_pickup": false}. base_branch defaults to the repository\'s current branch. '
+        "With auto_pickup, the scheduler's pickup job queues runs for the project's ready "
+        "follow-up tickets by itself.",
         "DELETE /api/projects/{name}": "Unlink a project. Its tickets keep their tag.",
         "POST /api/tickets/{id}/run": "Queue an agent run on a ticket whose project is linked. "
         "kanbot-runner picks it up and works on a local branch, kanbot/{id}.",
@@ -98,7 +103,24 @@ API_DOCS = {
         "creator, assignee or project. Optional query parameter: project (empty means "
         "no project).",
         "GET /api/events": "Server-sent events: an event named change, with data "
-        '{"kinds": ["tickets"]} or ["agents"], after each change to the board. '
-        "Refetch what changed; the stream sends no ticket data.",
+        '{"kinds": ["tickets"]}, ["agents"] or ["activity"] (scheduled jobs), after each '
+        "change to the board. Refetch what changed; the stream sends no ticket data.",
+        "GET /api/jobs": "List the scheduler's recurring jobs (checkins, audit, pickup) with "
+        "enabled, interval_minutes, last_run_at, last_status (ok or error), last_message, "
+        "next_run_at, due, run_requested and their last few runs as history. "
+        "kanbot-runner runs the due ones.",
+        "PATCH /api/jobs/{name}": 'Change a job: {"enabled": false}, {"interval_minutes": 30}, '
+        "or {\"run_now\": true} to run it on the runner's next pass, even if it's off.",
+        "POST /api/jobs/{name}/runs": 'kanbot-runner reports a job\'s run: {"status": "ok" or '
+        '"error", "message": "...", "count": tickets acted on, "started_at", "ended_at"}. '
+        "The next run is set one interval after it ended.",
+        "POST /api/checkins": 'Run check-ins now: {"minutes": 60} asks about assigned '
+        "in-progress and blocked tickets quiet for that long. The checkins job calls it.",
+        "POST /api/runner/heartbeat": "kanbot-runner says it's alive, every pass, with its pid "
+        "and settings such as max_agents. Doesn't send a change event.",
+        "GET /api/activity": "What's happening: runner (alive if its heartbeat is under 30 "
+        "seconds old), active and queued runs with elapsed_seconds and, for queued ones, why "
+        "they wait, queued and running reviews, the jobs, and a feed of the last 50 events "
+        "from runs, reviews and job runs that acted, newest first.",
     },
 }

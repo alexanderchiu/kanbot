@@ -55,16 +55,23 @@ curl -s -X PUT http://127.0.0.1:8787/api/projects/website -d '{"repo_path": "/ho
 - `base_branch`: the branch agent work starts from. It defaults to the remote's default branch, or the current branch if there's no remote.
 - `max_agents`: how many agents may work on the project at once, from 0 (paused) to 10. The default is 1.
 - `allowed_tools`: Claude Code permission rules for those agents, space-separated, such as `Read Edit Bash(uv run pytest:*)`.
+- `auto_pickup`: `true` lets the scheduler's pickup job queue runs for the project's ready tickets by itself. The default is `false`. See [scheduler.md](scheduler.md#pickup-every-5-minutes).
 
 `GET /api/projects` lists every tag in use or linked, with ticket counts. Linked projects carry `repo_status`, which is `ok` unless the folder, repository or branch has gone. Unlinked ones may carry a `suggested_path`: a folder with the tag's name that an agent session worked in, or that sits beside a linked repository. The **Projects** tab in the UI does the same.
 
 ### Check-ins
 
-Every hour, the server asks about assigned tickets that are `in_progress` or `blocked` and haven't changed for an hour. It adds a note from `kanbot` addressed to the assignee, asking whether the work is still going, or still blocked. Any change to the ticket answers it: a note, a status change or an edit. A ticket has one open question at a time, so an unanswered one isn't repeated; once answered, the ticket is asked about again after another quiet hour. Unassigned tickets aren't asked about.
+Every hour, the board asks about assigned tickets that are `in_progress` or `blocked` and haven't changed for an hour. It adds a note from `kanbot` addressed to the assignee, asking whether the work is still going, or still blocked. Any change to the ticket answers it: a note, a status change or an edit. A ticket has one open question at a time, so an unanswered one isn't repeated; once answered, the ticket is asked about again after another quiet hour. Unassigned tickets aren't asked about.
 
 Agents with the hooks installed also see the question in their session, if it's about the ticket they're working on. See [agent-hooks.md](agent-hooks.md#check-ins).
 
-Set the period with `--checkin-minutes` or `KANBOT_CHECKIN_MINUTES` (default 60). `0` turns check-ins off.
+Check-ins are the `checkins` job of the scheduler in `kanbot-runner`, which calls `POST /api/checkins` with `{"minutes": 60}`. Change the period, or switch them off, in the **Activity** tab or with `PATCH /api/jobs/checkins`. `--checkin-minutes` or `KANBOT_CHECKIN_MINUTES` (default 60) only sets the period the board first creates the job with; `0` creates it switched off. See [scheduler.md](scheduler.md).
+
+### Scheduled jobs and activity
+
+`GET /api/jobs` lists the scheduler's jobs: `name`, `description`, `enabled`, `interval_minutes`, `last_run_at`, `last_status` (`ok` or `error`), `last_message`, `next_run_at`, `run_requested`, `due` and `history`, the last five runs. `PATCH /api/jobs/{name}` takes `enabled`, `interval_minutes` (1 to 10080) and `run_now`. kanbot-runner reports each run with `POST /api/jobs/{name}/runs`, and checks in every pass with `POST /api/runner/heartbeat`.
+
+`GET /api/activity` is what the **Activity** tab shows: `runner` (`alive`, `seen_at`, `age_seconds`, `pid`, `max_agents`, `data_dir` and its other settings), `runs` (queued and going, with `elapsed_seconds` and, for queued runs, `waiting`, such as `waits for #12`, `project limit (1 at once)`, `runner limit (2 at once)` or `runner not running`), `reviews` (queued and going), `jobs`, and `feed`: the last 50 events, newest first, each with `at`, `kind` (`run`, `review` or `job`), `event`, `text` and, for runs and reviews, `ticket_id`, `ticket_title` and `project`.
 
 ## API
 
@@ -81,10 +88,13 @@ Set the period with `--checkin-minutes` or `KANBOT_CHECKIN_MINUTES` (default 60)
 | `GET /api/projects` | List project tags with ticket counts |
 | `GET /api/stats` | Ticket counts and average and median completion time, overall and by creator, assignee, project and priority; filter with `project` |
 | `GET /api/events` | A stream of server-sent events, one after each change (see below) |
+| `GET /api/jobs` | The scheduler's jobs, with settings, last result and history |
+| `PATCH /api/jobs/{name}` | Switch a job on or off, change its interval, or ask it to run now |
+| `GET /api/activity` | Runner status, runs and reviews in flight, jobs and recent events |
 
 An empty `project` or `assignee` filter lists tickets without one, so `assignee=` finds unassigned work. Use `ready=true` to list follow-up tickets with nothing left to wait for. Circular dependencies are rejected, and a dependency doesn't move or lock a ticket: it only shows what the ticket is waiting on.
 
-`GET /api/events` keeps the connection open and sends an event named `change` after each successful write, such as `data: {"kinds": ["tickets"]}`. The kinds are `tickets` and `agents`. A burst of changes arrives as one event. The event carries no ticket data, so refetch what you need. The UI uses it to update straight away. Try it with `curl -N http://127.0.0.1:8787/api/events`.
+`GET /api/events` keeps the connection open and sends an event named `change` after each successful write, such as `data: {"kinds": ["tickets"]}`. The kinds are `tickets`, `agents` and `activity` (the scheduler's jobs). A burst of changes arrives as one event. The event carries no ticket data, so refetch what you need. The UI uses it to update straight away. Try it with `curl -N http://127.0.0.1:8787/api/events`.
 
 Every change to a ticket's fields is recorded in its history, except reordering. History starts from when this feature was added, and deleting a ticket deletes its history.
 

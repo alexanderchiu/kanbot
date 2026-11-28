@@ -16,6 +16,8 @@ RUN_STATUSES = ("queued", "running", "stopping", "finished", "failed", "stopped"
 REVIEW_STATUSES = ("queued", "running", "done", "failed")
 RISKS = ("low", "high")
 OUTCOMES = ("merged", "pull_request", "sent_back", "discarded", "superseded")
+# How a scheduled job's run went.
+JOB_RESULTS = ("ok", "error")
 
 # As created by the baseline migration. SQLite only treats INTEGER PRIMARY KEY as the row
 # ID, and its integers are 64-bit anyway.
@@ -125,6 +127,8 @@ projects = sa.Table(
     sa.Column("allowed_tools", sa.Text, nullable=False, server_default=""),
     sa.Column("created_at", sa.Text, nullable=False),
     sa.Column("updated_at", sa.Text, nullable=False),
+    # Whether the scheduler's pickup job queues runs for ready tickets on its own.
+    sa.Column("auto_pickup", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.CheckConstraint("max_agents >= 0", name="projects_max_agents"),
 )
 
@@ -177,4 +181,48 @@ reviews = sa.Table(
     sa.CheckConstraint(one_of("status", REVIEW_STATUSES), name="reviews_status"),
     sa.Index("reviews_ticket", "ticket_id"),
     sqlite_autoincrement=True,
+)
+
+# Recurring jobs that kanbot-runner's scheduler runs, with their settings and last outcome.
+jobs = sa.Table(
+    "jobs",
+    metadata,
+    sa.Column("name", sa.Text, primary_key=True),
+    sa.Column("enabled", sa.Boolean, nullable=False, server_default=sa.true()),
+    sa.Column("interval_minutes", sa.Integer, nullable=False),
+    sa.Column("run_requested", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Column("last_run_at", sa.Text),
+    sa.Column("last_status", sa.Text),
+    sa.Column("last_message", sa.Text),
+    sa.Column("next_run_at", sa.Text),
+    sa.Column("created_at", sa.Text, nullable=False),
+    sa.Column("updated_at", sa.Text, nullable=False),
+    sa.CheckConstraint("interval_minutes >= 1", name="jobs_interval"),
+)
+
+# Each time a job ran: a short history, pruned to the newest few per job.
+job_runs = sa.Table(
+    "job_runs",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("job", sa.Text, nullable=False),
+    sa.Column("status", sa.Text, nullable=False),
+    sa.Column("message", sa.Text),
+    # How many tickets the run acted on, so the activity feed can skip idle runs.
+    sa.Column("count", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("started_at", sa.Text, nullable=False),
+    sa.Column("ended_at", sa.Text, nullable=False),
+    sa.CheckConstraint(one_of("status", JOB_RESULTS), name="job_runs_status"),
+    sa.Index("job_runs_job", "job"),
+    sqlite_autoincrement=True,
+)
+
+# When each background process, such as kanbot-runner, last checked in.
+heartbeats = sa.Table(
+    "heartbeats",
+    metadata,
+    sa.Column("name", sa.Text, primary_key=True),
+    sa.Column("pid", sa.Integer),
+    sa.Column("info", sa.Text),
+    sa.Column("seen_at", sa.Text, nullable=False),
 )
