@@ -19,6 +19,8 @@ __all__ = ["PRIORITIES", "STATUSES", "RESOLVED_STATUSES", "Database", "now"]
 
 RESOLVED_STATUSES = ("done", "cancelled")
 BACKUPS_KEPT = 30
+# The YYYYmmdd-HHMMSS stamp in a backup's name, as a glob.
+BACKUP_STAMP = f"{'[0-9]' * 8}-{'[0-9]' * 6}"
 # The revision an unversioned SQLite file matches once legacy.upgrade has run on it.
 BASELINE = "0001"
 
@@ -131,7 +133,8 @@ class Database:
             return None
         backup_dir = Path(backup_dir)
         backup_dir.mkdir(parents=True, exist_ok=True)
-        pattern = f"{db.stem}-*.db"
+        # Dated backups only: named copies such as {stem}-before-*.db would sort after them.
+        pattern = f"{db.stem}-{BACKUP_STAMP}.db"
         existing = sorted(backup_dir.glob(pattern))
         if not force and existing and existing[-1].stat().st_mtime >= db.stat().st_mtime:
             return None

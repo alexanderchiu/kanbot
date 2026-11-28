@@ -57,6 +57,21 @@ class BackupTest(unittest.TestCase):
         names = sorted(path.name for path in self.backups.iterdir())
         self.assertEqual(names, ["board-20200103-000000.db", newest.name, "notes.txt"])
 
+    def test_named_copies_are_not_compared_or_rotated(self):
+        self.write("a")
+        self.backups.mkdir()
+        dated = self.backups / "board-20200101-000000.db"
+        named = self.backups / "board-before-upgrade.db"
+        dated.touch()
+        named.touch()
+        # Only the named copy is older than the database.
+        os.utime(named, (1, 1))
+        os.utime(self.db, (2, 2))
+        self.assertIsNone(self.backup(keep=1))
+        newest = self.backup(keep=1, force=True)
+        names = sorted(path.name for path in self.backups.iterdir())
+        self.assertEqual(names, [newest.name, named.name])
+
     def test_backup_is_taken_before_migrating(self):
         self.write("a")
         make_server(self.db, 0, self.backups).server_close()
