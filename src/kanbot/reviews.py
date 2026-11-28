@@ -6,8 +6,8 @@ Reviews tab shows each reviewed branch as a diff, and the user decides:
 
 - merge: merge the branch into the project's base branch, here on this machine;
 - pull_request: push the branch and open a GitHub pull request for a human review;
-- sent_back: return the ticket to Follow-up with the findings, keeping the branch for
-  the next run;
+- sent_back: return the ticket to Follow-up with the findings, keeping the branch, and
+  queue a new run that carries on from it, merging in the base branch first;
 - discarded: delete the branch and its worktree.
 
 A newer run on the same ticket marks an older, undecided review as superseded.
@@ -320,7 +320,10 @@ def decide(db, review_id, body):
             f"- {f.get('issue', f)}" if isinstance(f, dict) else f"- {f}"
             for f in review["findings"]
         )
-        note = f"Sent back from review. {branch} is kept, so the next run carries on from it."
+        note = (
+            f"Sent back from review. {branch} is kept, and a new run is queued to carry on"
+            f" from it, with {review['base_branch']} merged in first."
+        )
         if findings:
             note += f"\nReview findings:\n{findings}"
         outcome, status = "sent_back", "follow_up"
@@ -339,4 +342,24 @@ def decide(db, review_id, body):
             assignee = None if status == "follow_up" else False
             set_ticket(conn, ticket_id, status, actor, stamp, assignee)
         add_note(conn, ticket_id, note, stamp)
+        if outcome == "sent_back":
+            queue_rerun(conn, ticket_id, review["project"], actor, review_id, stamp)
         return fetch_review(conn, review_id)
+
+
+def queue_rerun(conn, ticket_id, project, actor, review_id, stamp):
+    """Queue the run a sent-back ticket gets, unless one is already queued or going."""
+    if conn.execute(
+        "SELECT 1 FROM runs WHERE ticket_id = :id AND status IN ('queued', 'running', 'stopping')",
+        {"id": ticket_id},
+    ).first():
+        return
+    run_id = conn.scalar(
+        "INSERT INTO runs (ticket_id, project, status, created_by, created_at, updated_at)"
+        " VALUES (:ticket, :project, 'queued', :by, :stamp, :stamp) RETURNING id",
+        {"ticket": ticket_id, "project": project, "by": actor, "stamp": stamp},
+    )
+    conn.execute(
+        "UPDATE reviews SET outcome_detail = :detail WHERE id = :id",
+        {"detail": f"Run {run_id} queued to redo it.", "id": review_id},
+    )

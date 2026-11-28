@@ -10,7 +10,7 @@ Kanbot can start Claude Code on a ticket for you. Open a ticket whose project is
 4. when the session ends, records how many commits the branch has, Claude's closing summary and a note on the ticket;
 5. if the branch has commits, moves the ticket to **In review** and starts a review.
 
-The agent commits on its branch. It never pushes, merges or switches branches. If it needs you, such as for a decision, a download or anything that costs money, it adds a note and sets the ticket to blocked. A run that fails or is stopped puts the ticket back in Follow-up and unassigns it. A second run on the same ticket carries on from the same branch.
+The agent commits on its branch. It never pushes, merges or switches branches. If it needs you, such as for a decision, a download or anything that costs money, it adds a note and sets the ticket to blocked. A run that fails or is stopped puts the ticket back in Follow-up and unassigns it. A second run on the same ticket carries on from the same branch. Before it starts, the runner merges the project's base branch into that branch (`git merge --no-edit`), so the agent works on top of the current base and the branch merges cleanly later. If that merge conflicts, it's left in progress, and the agent is told which files conflict and to resolve them, run the checks and commit the merge before anything else.
 
 ## Reviews
 
@@ -25,7 +25,7 @@ The **Reviews** tab lists branches waiting on you, flagged ones first, with the 
 
 - **Merge** it into the project's base branch, here on this machine. If the base branch is checked out in your repository, Kanbot merges there, and refuses if you have uncommitted changes. Otherwise it only fast-forwards. The ticket moves to Done, and the branch and worktree are deleted.
 - **Open pull request**: push the branch to the repository's remote and open a GitHub pull request with `gh`, for a human review. The ticket stays In review.
-- **Send back**: the ticket returns to Follow-up with the findings as a note. The branch is kept, so the next run carries on from it.
+- **Send back**: the ticket returns to Follow-up with the findings as a note, and a new run is queued straight away. The branch is kept, so that run carries on from it. Use it too when a merge fails because the branch doesn't merge cleanly: the rerun merges the base branch in first.
 - **Discard**: delete the branch and its worktree, and return the ticket to Follow-up.
 
 High-risk branches are never merged or pushed until you choose. A newer run on the same ticket supersedes an older review you hadn't decided on.

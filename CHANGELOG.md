@@ -21,6 +21,8 @@ All notable changes to Kanbot. The format follows [Keep a Changelog](https://kee
 
 ### Changed
 
+- A run on a ticket that already has a branch first merges the project's base branch into it, so the agent works on top of the current base. If that conflicts, the merge is left in progress and the agent is told which files to resolve before anything else.
+- **Send back** on a review now queues a new run straight away, which also covers branches that didn't merge cleanly.
 - New look, shared with the workout tracker: a light theme in the Archivo typeface (self-hosted), ink on white with hairline rules, condensed numerals for the title, counts and stats, and hi-vis yellow for work in progress.
 
 ## [0.2.0] - 2026-11-08

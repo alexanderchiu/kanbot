@@ -21,7 +21,7 @@ const OUTCOMES = {
 const ACTIONS = [
   { action: "merge", label: "Merge", className: "primary", confirm: (r) => `Merge ${r.branch} into ${r.base_branch}?` },
   { action: "pull_request", label: "Open pull request", className: "", confirm: (r) => `Push ${r.branch} to GitHub and open a pull request?` },
-  { action: "send_back", label: "Send back", className: "quiet" },
+  { action: "send_back", label: "Send back", className: "quiet", confirm: (r) => `Send #${r.ticket_id} back for another agent run on ${r.branch}?` },
   { action: "discard", label: "Discard", className: "danger", confirm: (r) => `Delete ${r.branch} and its work?` },
 ];
 

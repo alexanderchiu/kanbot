@@ -23,7 +23,7 @@ import json, os, subprocess, sys, time
 args = sys.argv[1:]
 session = args[args.index("--session-id") + 1]
 mode = os.environ.get("FAKE_MODE", "commit")
-print(json.dumps({{"type": "system", "session_id": session}}), flush=True)
+print(json.dumps({{"type": "system", "session_id": session, "prompt": args[1]}}), flush=True)
 if args[1].startswith("Review a change"):
     risk = os.environ.get("FAKE_RISK", "low")
     verdict = "no verdict" if risk == "none" else "Looks fine. ```json\\n" + json.dumps(
@@ -320,7 +320,11 @@ class ReviewTest(RunnerBase):
         ticket = self.call("GET", f"/api/tickets/{ticket_id}")[1]
         self.assertEqual((ticket["status"], ticket["assignee"]), ("follow_up", None))
         self.assertIn("Review findings:\n- Nit.", ticket["notes"][-1]["body"])
-        second = self.queue(ticket_id)
+        # Sending back queues the next run straight away.
+        [second] = [
+            r["id"] for r in self.call("GET", f"/api/runs?ticket={ticket_id}&status=queued")[1]
+        ]
+        self.assertEqual(decided["outcome_detail"], f"Run {second} queued to redo it.")
         self.runner.tick()
         self.wait_for_exit()
         self.runner.tick()
@@ -520,3 +524,84 @@ class OrderTest(RunnerBase):
             text=True,
         ).stdout
         self.assertNotIn("node_modules", status)
+
+
+class BaseMovedOnTest(RunnerBase):
+    """A rerun merges the base branch into the reused branch first."""
+
+    def setUp(self):
+        super().setUp()
+        for key in ("GIT_AUTHOR", "GIT_COMMITTER"):
+            for part, value in (("NAME", "t"), ("EMAIL", "t@example.com")):
+                os.environ[f"{key}_{part}"] = value
+                self.addCleanup(os.environ.pop, f"{key}_{part}", None)
+
+    def commit_on_main(self, name, text):
+        (self.repo / name).write_text(text)
+        subprocess.run(["git", "-C", str(self.repo), "add", name], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.repo), "commit", "-q", "-m", f"Main: {name}"], check=True
+        )
+
+    def first_run(self):
+        ticket_id = self.ticket()
+        self.queue(ticket_id)
+        self.runner.tick()
+        self.wait_for_exit()
+        self.runner.tick()  # Finished; the review is queued.
+        self.wait_for_exit()
+        self.runner.tick()
+        [review] = self.call("GET", f"/api/reviews?ticket={ticket_id}")[1]
+        return ticket_id, review
+
+    def rerun(self, review):
+        self.call("POST", f"/api/reviews/{review['id']}/decision", {"action": "send_back"})
+        self.runner.tick()
+        self.wait_for_exit()
+        [run] = self.call("GET", f"/api/runs?ticket={review['ticket_id']}")[1][:1]
+        return run
+
+    def prompt_of(self, run):
+        first = Path(run["log_path"]).read_text().splitlines()[0]
+        return json.loads(first)["prompt"]
+
+    def test_clean_merge_before_the_run(self):
+        ticket_id, review = self.first_run()
+        self.commit_on_main("other.txt", "from main\n")
+        run = self.rerun(review)
+        worktree = Path(run["worktree"])
+        self.assertTrue((worktree / "other.txt").exists(), "main was merged in")
+        log = subprocess.run(
+            ["git", "-C", str(worktree), "log", "--format=%s", "-3"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+        self.assertEqual(log[0], "Do the work")
+        self.assertIn("Merge branch 'main'", log[1])
+        notes = [n["body"] for n in self.call("GET", f"/api/tickets/{ticket_id}")[1]["notes"]]
+        self.assertIn(f"Merged main into kanbot/{ticket_id} before the run.", notes)
+        self.assertNotIn("conflicts in these files", self.prompt_of(run))
+
+    def test_conflict_is_left_for_the_agent(self):
+        ticket_id, review = self.first_run_committing()
+        self.commit_on_main("work.txt", "main's version\n")
+        run = self.rerun(review)
+        worktree = Path(run["worktree"])
+        merging = subprocess.run(
+            ["git", "-C", str(worktree), "rev-parse", "-q", "--verify", "MERGE_HEAD"],
+            capture_output=True,
+        )
+        self.assertEqual(merging.returncode, 0, "the merge is left in progress")
+        text = self.prompt_of(run)
+        self.assertIn("main has moved on", text)
+        self.assertIn("    work.txt", text)
+        self.assertIn("git commit --no-edit", text)
+        notes = [n["body"] for n in self.call("GET", f"/api/tickets/{ticket_id}")[1]["notes"]]
+        self.assertTrue(any("conflicts (work.txt)" in n for n in notes), notes)
+
+    def first_run_committing(self):
+        result = self.first_run()
+        # The next agent only reads its prompt and exits, leaving the merge as it was.
+        os.environ["FAKE_MODE"] = "error"
+        return result

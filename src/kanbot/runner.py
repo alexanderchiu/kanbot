@@ -119,6 +119,48 @@ def make_worktree(repo, path, branch, base):
     link_installed(repo, path)
 
 
+def update_branch(worktree, base):
+    """Merge base into a reused branch, so the agent works on top of the current base and
+    the branch merges cleanly later. Returns (state, detail): ("current", None),
+    ("merged", None), ("conflict", [files]) with the merge left in progress for the agent,
+    or ("failed", message) with nothing changed."""
+
+    def run(*args):
+        return subprocess.run(
+            ["git", "-C", str(worktree), *args], capture_output=True, text=True, timeout=120
+        )
+
+    def unmerged():
+        return run("diff", "--name-only", "--diff-filter=U").stdout.split()
+
+    if run("rev-parse", "-q", "--verify", "MERGE_HEAD").returncode == 0:
+        return "conflict", unmerged()  # An earlier run left the merge unfinished.
+    if run("merge-base", "--is-ancestor", base, "HEAD").returncode == 0:
+        return "current", None
+    result = run("merge", "--no-edit", base)
+    if result.returncode == 0:
+        return "merged", None
+    if files := unmerged():
+        return "conflict", files
+    run("merge", "--abort")
+    return "failed", (result.stderr or result.stdout).strip()
+
+
+def conflict_rules(base, files):
+    """What an agent must do first when merging the base branch left conflicts."""
+    if not files:
+        return ""
+    listed = "\n".join(f"    {name}" for name in files)
+    return f"""
+Before anything else: {base} has moved on since this branch was last worked on, and
+merging it into this branch conflicts in these files:
+{listed}
+The merge is in progress. Resolve the conflicts in those files, keeping both sides' intent,
+run the project's checks, then `git add` the files and `git commit --no-edit` to finish the
+merge. Don't abort the merge. Then carry on with the ticket.
+"""
+
+
 # Installed packages aren't in git, so a fresh worktree lacks them. Agents may not install
 # anything, so the worktree borrows the repository's own copy.
 INSTALLED = ("node_modules",)
@@ -153,7 +195,7 @@ def command_rules(project):
     )
 
 
-def prompt(ticket, run, project, board_url):
+def prompt(ticket, run, project, board_url, conflicts=None):
     notes = "\n".join(
         f"- {n['created_at']} {n['author'] or 'someone'}: {n['body']}" for n in ticket["notes"]
     )
@@ -171,7 +213,7 @@ Notes so far:
 You are in a git worktree of the {project["name"]} repository, on the local branch
 {run["branch"]}, which starts from {project["base_branch"]}. Follow the repository's
 CLAUDE.md.
-
+{conflict_rules(project["base_branch"], conflicts)}
 - Do the work the ticket describes, with tests where the project has them.
 {command_rules(project)}
 - Commit your changes on this branch in small, clear commits. Never push, merge, rebase
@@ -429,7 +471,11 @@ class Runner:
             )
             branch = f"kanbot/{ticket_id}"
             worktree = self.data_dir / "worktrees" / project["name"] / str(ticket_id)
+            reused = has_branch(project["repo_path"], branch)
             make_worktree(project["repo_path"], worktree, branch, project["base_branch"])
+            conflicts = None
+            if reused:
+                conflicts = self.update_branch(ticket_id, worktree, branch, project["base_branch"])
             session_id = str(uuid.uuid4())
             log_path = self.data_dir / "runs" / f"{run['id']}.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -437,7 +483,7 @@ class Runner:
             run = {**run, "branch": branch}
             command = claude_command(
                 self.claude,
-                prompt(ticket, run, project, self.board.url),
+                prompt(ticket, run, project, self.board.url, conflicts),
                 session_id,
                 project,
                 self.board.url,
@@ -474,6 +520,25 @@ class Runner:
             f"Run {run['id']} started: an agent is working on branch {branch} in {worktree}.",
         )
         return started
+
+    def update_branch(self, ticket_id, worktree, branch, base):
+        """Bring a reused branch up to date with base. Returns the conflicting files."""
+        state, detail = update_branch(worktree, base)
+        if state == "merged":
+            self.board.note(ticket_id, f"Merged {base} into {branch} before the run.")
+        elif state == "conflict":
+            files = ", ".join(detail) or "none left"
+            self.board.note(
+                ticket_id,
+                f"Merging {base} into {branch} conflicts ({files}). The agent is asked to"
+                " resolve the conflicts and finish the merge first.",
+            )
+            return detail or ["(no files left unmerged: just commit the merge)"]
+        elif state == "failed":
+            self.board.note(
+                ticket_id, f"Couldn't merge {base} into {branch}, so it works without: {detail}"
+            )
+        return None
 
     def check(self, run):
         child = self.children.get(run["pid"])
