@@ -55,7 +55,14 @@ API_DOCS = {
         "Returns 409 if someone else already holds it. Prefer this to setting assignee "
         "with PATCH, which overrides the current holder.",
         "DELETE /api/tickets/{id}": "Delete a ticket permanently.",
-        "GET /api/projects": "List project tags in use, with ticket counts.",
+        "GET /api/projects": "List project tags in use or linked, with ticket counts and, "
+        "when linked, repo_path, base_branch, max_agents, allowed_tools and repo_status; "
+        "unlinked tags may carry a suggested_path.",
+        "GET /api/projects/{name}": "Fetch one project.",
+        "PUT /api/projects/{name}": 'Link a project tag to a local git repository: {"repo_path": '
+        '"/abs/path", "base_branch": "main", "max_agents": 1, "allowed_tools": "Read Edit"}. '
+        "base_branch defaults to the repository's current branch.",
+        "DELETE /api/projects/{name}": "Unlink a project. Its tickets keep their tag.",
         "POST /api/agent-events": "Report a Claude Code hook event. Used by the hooks that "
         "kanbot-hooks installs; agents don't call it directly. The reply can carry a "
         "message, such as a check-in question, that the hook shows the agent.",

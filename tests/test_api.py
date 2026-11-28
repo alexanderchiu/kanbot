@@ -202,7 +202,10 @@ class ApiTest(SqliteBackend, unittest.TestCase):
         self.create(project="api")
         self.create()
         _, projects = self.call("GET", "/api/projects")
-        self.assertEqual(projects, [{"name": "api", "tickets": 1}, {"name": "web", "tickets": 2}])
+        self.assertEqual(
+            [(p["name"], p["tickets"], p["open"], p["registered"]) for p in projects],
+            [("api", 1, 1, False), ("web", 2, 2, False)],
+        )
 
     def test_idea_tag(self):
         plain = self.create(title="task", project="web")

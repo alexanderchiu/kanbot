@@ -27,6 +27,7 @@ Agents create and update tickets through a JSON API while they work, and you wat
 - **Stats:** ticket counts and completion times by creator, assignee, project and priority.
 - **Agents view:** which Claude Code sessions are working, waiting for your input or stopped by a usage limit, with model, ticket, time, turns and tokens. See [Agent sessions](#agent-sessions).
 - **Live updates:** changes appear straight away, without reloading, pushed from the server as server-sent events.
+- **Projects:** link each project tag to its git repository on this machine, in the **Projects** tab, so agents run by Kanbot know where to work.
 - **Search and shortcuts:** search, project filters, and `N` and `/` keyboard shortcuts.
 - **Local only:** a single Python process on your machine, with the data in one SQLite file and versioned schema migrations. It answers on localhost only.
 

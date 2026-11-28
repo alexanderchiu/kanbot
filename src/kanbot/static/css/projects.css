@@ -1,0 +1,27 @@
+/* Projects view */
+body[data-view="projects"] header .search,
+body[data-view="projects"] header .toggle,
+body[data-view="projects"] header #filter { display: none; }
+#projects-view { flex: 1; min-height: 0; padding: 4px 20px 24px; overflow-y: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+.projects-body { max-width: 1000px; margin: 0 auto; display: grid; align-content: start; gap: 10px; }
+.projects-note, .projects-empty { margin: 0 0 4px; color: var(--text-3); }
+.project { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+.project[data-linked="ok"] { border-left: 3px solid var(--green); }
+.project[data-linked="broken"] { border-left: 3px solid var(--danger); }
+.project-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.project-head h2 { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.project-count { color: var(--text-3); font-size: 13px; }
+.project-status { margin-left: auto; color: var(--text-2); font-size: 13px; font-weight: 600; }
+.project[data-linked="ok"] .project-status { color: var(--green); }
+.project[data-linked="broken"] .project-status { color: var(--danger); }
+.project-fields { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; margin-top: 10px; }
+.project-fields .project-field:last-child { grid-column: 1 / -1; }
+.project-field { display: grid; gap: 4px; min-width: 0; }
+.project-label { color: var(--text-3); font-size: 12px; font-weight: 600; }
+.project-hint { color: var(--text-3); font-size: 12px; }
+.project-field .control { width: 100%; min-width: 0; }
+.project-actions { display: flex; gap: 6px; margin-top: 10px; }
+@media (max-width: 800px) {
+  #projects-view { padding: 4px 8px 24px; overflow-y: visible; }
+  .project-fields { grid-template-columns: minmax(0, 1fr); }
+}

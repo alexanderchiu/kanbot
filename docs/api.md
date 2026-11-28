@@ -43,6 +43,21 @@ How: Prefill the description in the UI and publish the template in GET /api.
 
 `GET /api` returns this outline as `description_template`, and new tickets in the UI start from it. The server doesn't enforce it.
 
+### Projects
+
+A ticket's `project` is a free-form tag. Linking a tag to a git repository on this machine tells agents run by Kanbot where to work:
+
+```sh
+curl -s -X PUT http://127.0.0.1:8787/api/projects/website -d '{"repo_path": "/home/me/website"}'
+```
+
+- `repo_path`: the repository, as an absolute path.
+- `base_branch`: the branch agent work starts from. It defaults to the remote's default branch, or the current branch if there's no remote.
+- `max_agents`: how many agents may work on the project at once, from 0 (paused) to 10. The default is 1.
+- `allowed_tools`: Claude Code permission rules for those agents, space-separated, such as `Read Edit Bash(uv run pytest:*)`.
+
+`GET /api/projects` lists every tag in use or linked, with ticket counts. Linked projects carry `repo_status`, which is `ok` unless the folder, repository or branch has gone. Unlinked ones may carry a `suggested_path`: a folder with the tag's name that an agent session worked in, or that sits beside a linked repository. The **Projects** tab in the UI does the same.
+
 ### Check-ins
 
 Every hour, the server asks about assigned tickets that are `in_progress` or `blocked` and haven't changed for an hour. It adds a note from `kanbot` addressed to the assignee, asking whether the work is still going, or still blocked. Any change to the ticket answers it: a note, a status change or an edit. A ticket has one open question at a time, so an unanswered one isn't repeated; once answered, the ticket is asked about again after another quiet hour. Unassigned tickets aren't asked about.

@@ -106,3 +106,17 @@ agent_sessions = sa.Table(
     sa.Column("state_ts", sa.Float),
     sa.Index("agent_parent", "parent_key"),
 )
+
+# Where each project tag's code lives on this machine, for agents run by Kanbot.
+projects = sa.Table(
+    "projects",
+    metadata,
+    sa.Column("name", sa.Text, primary_key=True),
+    sa.Column("repo_path", sa.Text, nullable=False),
+    sa.Column("base_branch", sa.Text, nullable=False),
+    sa.Column("max_agents", sa.Integer, nullable=False, server_default="1"),
+    sa.Column("allowed_tools", sa.Text, nullable=False, server_default=""),
+    sa.Column("created_at", sa.Text, nullable=False),
+    sa.Column("updated_at", sa.Text, nullable=False),
+    sa.CheckConstraint("max_agents >= 0", name="projects_max_agents"),
+)

@@ -430,12 +430,3 @@ def get_ticket(db, ticket_id):
         "notes": [dict(row) for row in notes],
         "history": [dict(row) for row in history],
     }
-
-
-def list_projects(db):
-    with db.connect() as conn:
-        rows = conn.execute(
-            "SELECT project AS name, COUNT(*) AS tickets FROM tickets"
-            " WHERE project IS NOT NULL GROUP BY project ORDER BY project"
-        ).fetchall()
-    return [dict(row) for row in rows]

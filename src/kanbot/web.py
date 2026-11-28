@@ -14,6 +14,7 @@ from kanbot.checkins import Checkins
 from kanbot.db import Database
 from kanbot.errors import ApiError
 from kanbot.events import Changes
+from kanbot.projects import delete_project, get_project, list_projects, save_project
 from kanbot.stats import ticket_stats
 from kanbot.tickets import (
     add_note,
@@ -21,7 +22,6 @@ from kanbot.tickets import (
     create_ticket,
     delete_ticket,
     get_ticket,
-    list_projects,
     list_tickets,
     update_ticket,
 )
@@ -32,6 +32,7 @@ TICKET_PATH = re.compile(r"^/api/tickets/(\d{1,18})$")
 CLAIM_PATH = re.compile(r"^/api/tickets/(\d{1,18})/claim$")
 NOTES_PATH = re.compile(r"^/api/tickets/(\d{1,18})/notes$")
 AGENT_PATH = re.compile(r"^/api/agents/([\w.:-]{1,200})$")
+PROJECT_PATH = re.compile(r"^/api/projects/([^/]{1,200})$")
 STATIC_PREFIX = "/static/"
 # A comment line on idle event streams, so dead connections are noticed and closed.
 HEARTBEAT_SECONDS = 15
@@ -165,6 +166,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(201, add_note(db, int(notes[1]), self.read_body()))
         if method == "GET" and path == "/api/projects":
             return self.send_json(200, list_projects(db))
+        if project := PROJECT_PATH.match(path):
+            name = unquote(project[1])
+            if method == "GET":
+                return self.send_json(200, get_project(db, name))
+            if method == "PUT":
+                return self.send_json(200, save_project(db, name, self.read_body()))
+            if method == "DELETE":
+                return self.send_json(200, delete_project(db, name))
         if path == "/api/agent-events" and method == "POST":
             result = record_event(db, self.read_body(), self.server.checkins)
             if "ignored" in result:
