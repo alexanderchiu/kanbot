@@ -1,8 +1,8 @@
 """Table definitions, matching the latest migration.
 
 Migrations in kanbot/migrations change the real schema; this module describes the result.
-Alembic compares against it to draft new migrations (alembic revision --autogenerate),
-and copy-db uses it to copy tables in order. Queries are plain SQL in each module.
+Alembic compares against it to draft new migrations (alembic revision --autogenerate).
+Queries are plain SQL in each module.
 """
 
 import sqlalchemy as sa
@@ -10,8 +10,8 @@ import sqlalchemy as sa
 STATUSES = ("follow_up", "in_progress", "blocked", "done", "cancelled")
 PRIORITIES = ("high", "medium", "low")
 
-# 64-bit IDs on Postgres. SQLite only treats INTEGER PRIMARY KEY as the row ID, and its
-# integers are 64-bit anyway.
+# As created by the baseline migration. SQLite only treats INTEGER PRIMARY KEY as the row
+# ID, and its integers are 64-bit anyway.
 Id = sa.BigInteger().with_variant(sa.Integer(), "sqlite")
 
 

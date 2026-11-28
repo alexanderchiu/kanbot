@@ -4,6 +4,11 @@ All notable changes to Kanbot. The format follows [Keep a Changelog](https://kee
 
 ## Unreleased
 
+### Removed
+
+- Postgres and Supabase support, `kanbot copy-db`, `--no-migrate` and the Supabase migrations job in CI. Kanbot stores its data in a local SQLite file only, and depends on SQLAlchemy and Alembic, no longer psycopg.
+- Docker, the Synology deploy script and its docs, and `--host` and `--allowed-hosts`: the server answers on 127.0.0.1 only.
+
 ### Added
 
 - Hourly check-ins: the server adds a note asking about assigned tickets that have sat in progress or blocked for an hour without changes, and agents with the hooks see the question in their session. `--checkin-minutes` / `KANBOT_CHECKIN_MINUTES` sets the period, `0` turns it off.

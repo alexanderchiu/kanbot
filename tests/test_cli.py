@@ -8,7 +8,7 @@ class CliTest(unittest.TestCase):
     def check_help(self, command):
         result = subprocess.run(command, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--allowed-hosts", result.stdout)
+        self.assertIn("--checkin-minutes", result.stdout)
 
     def test_module_help(self):
         self.check_help([sys.executable, "-m", "kanbot", "--help"])

@@ -6,7 +6,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from backends import PostgresBackend, SqliteBackend
+from backends import SqliteBackend
 
 from kanbot.web import make_server
 
@@ -575,7 +575,6 @@ class EventsTest(SqliteBackend, unittest.TestCase):
             return json.load(response)
 
     def wait_for(self, next_event, kind):
-        # Postgres pages first hear "refetch everything" once the listener connects.
         for _ in range(5):
             name, data = next_event()
             self.assertEqual(name, "event: change")
@@ -591,28 +590,3 @@ class EventsTest(SqliteBackend, unittest.TestCase):
         self.wait_for(next_event, "tickets")
         self.post(self.server, "/api/agent-events", {"session_id": "s", "hook_event_name": "Stop"})
         self.wait_for(next_event, "agents")
-
-
-class PostgresEventsTest(PostgresBackend, EventsTest):
-    def test_changes_through_another_server_arrive(self):
-        other = self.start(self.db)
-        next_event = self.stream(self.server)
-        # Once its listener connects, the server has pages refetch everything.
-        self.assertEqual(next_event()[1], 'data: {"kinds": ["agents", "tickets"]}')
-        self.post(other, "/api/tickets", {"title": "from elsewhere"})
-        self.assertEqual(next_event()[1], 'data: {"kinds": ["tickets"]}')
-
-
-class PostgresApiTest(PostgresBackend, ApiTest):
-    """The same tests against Postgres."""
-
-    def test_reads_survive_the_database_dropping_idle_connections(self):
-        self.create(title="kept")
-        self.call("GET", "/api/tickets")
-        # What a hosted database or its pooler does to connections idle for too long.
-        self.sql(
-            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
-            " WHERE datname = current_database() AND pid != pg_backend_pid()"
-        )
-        status, tickets = self.call("GET", "/api/tickets")
-        self.assertEqual((status, [t["title"] for t in tickets]), (200, ["kept"]))

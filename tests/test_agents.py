@@ -9,7 +9,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from backends import PostgresBackend, SqliteBackend
+from backends import SqliteBackend
 
 from kanbot import hook, hook_install
 from kanbot.agents import ticket_from_command
@@ -210,10 +210,6 @@ def hook_time_minus(value, seconds):
     from kanbot.agents import parse_time
 
     return (parse_time(value) - timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-class PostgresAgentsTest(PostgresBackend, AgentsTest):
-    """The same tests against Postgres."""
 
 
 class HookScriptTest(unittest.TestCase):

@@ -5,7 +5,7 @@ StartLimitIntervalSec=0
 
 [Service]
 WorkingDirectory=@REPO@
-# Optional settings, such as KANBOT_DATABASE_URL. See docs/supabase.md.
+# Optional settings, such as KANBOT_PORT or KANBOT_CHECKIN_MINUTES.
 EnvironmentFile=-%h/.config/kanbot.env
 ExecStart="@UV@" run --quiet kanbot
 Restart=on-failure

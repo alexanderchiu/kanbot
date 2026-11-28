@@ -7,8 +7,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from urllib.parse import parse_qs, unquote, urlsplit
 
-import sqlalchemy as sa
-
 from kanbot import __version__
 from kanbot.agents import delete_agent, list_agents, record_event
 from kanbot.api_docs import API_DOCS
@@ -101,10 +99,9 @@ class Handler(BaseHTTPRequestHandler):
             origin_host = urlsplit(origin).netloc if origin else host
         except ValueError:
             raise ApiError(403, "Invalid Host or Origin header.") from None
-        allowed = self.server.allowed_hosts
-        if ("*" not in allowed and hostname not in allowed) or origin_host != host:
+        if hostname not in LOCAL_HOSTS or origin_host != host:
             raise ApiError(
-                403, f"Request refused: {hostname} isn't an allowed host. See KANBOT_ALLOWED_HOSTS."
+                403, f"Request refused: Kanbot only answers on localhost, not {hostname}."
             )
 
     def read_body(self):
@@ -221,14 +218,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_request(self):
         self.changed = None
         try:
-            try:
-                self.route()
-            except sa.exc.DBAPIError as error:
-                # A pooled connection the database closed while it sat idle. Reads are
-                # safe to repeat, on a fresh connection; writes may already have applied.
-                if not (error.connection_invalidated and self.command == "GET"):
-                    raise
-                self.route()
+            self.route()
         except ApiError as error:
             self.send_json(error.status, {"error": error.message})
         except BrokenPipeError, ConnectionResetError:
@@ -260,34 +250,18 @@ class Server(ThreadingHTTPServer):
             self.db.close()
 
 
-def make_server(
-    database,
-    port,
-    backup_dir=None,
-    host="127.0.0.1",
-    allowed_hosts=(),
-    migrate=True,
-    checkin_minutes=0,
-):
-    """Serve a database, given as a Database, a SQLite file path or a database URL.
+def make_server(database, port, backup_dir=None, checkin_minutes=0):
+    """Serve a SQLite database, given as a Database or a file path, on localhost.
 
-    With migrate=False the schema is only checked, for setups where CI runs migrations.
     With checkin_minutes, quiet in-progress and blocked tickets are asked about on that
     period (see checkins.py); 0 turns that off.
     """
     # Bind first: if the port is taken, another server is using the database.
-    server = Server((host, port), Handler)
+    server = Server(("127.0.0.1", port), Handler)
     try:
-        extra = {name.strip().lower() for name in allowed_hosts if name.strip()}
-        server.allowed_hosts = LOCAL_HOSTS | extra
         server.db = database if isinstance(database, Database) else Database(database)
-        server.changes = Changes(server.db)
+        server.changes = Changes()
         server.checkins = Checkins(server.db, server.changes, checkin_minutes)
-        if not migrate:
-            if warning := server.db.check_schema():
-                print(warning, flush=True)
-            server.checkins.start()
-            return server
         if backup_dir:
             # Back up before migrating, so a bad upgrade can be undone. A migration always
             # gets a fresh copy, because a restored file's old mtime can look unchanged.

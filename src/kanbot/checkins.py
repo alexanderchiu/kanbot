@@ -51,7 +51,7 @@ def stamp_before(minutes, at=None):
 def run_checkins(db, minutes=DEFAULT_MINUTES):
     """Ask about each quiet ticket that has no open question. Returns the ticket IDs."""
     asked = []
-    # The write lock makes servers sharing a database take turns, so none ask twice.
+    # Under the write lock, so a check and its notes see a consistent board.
     with db.transaction() as conn:
         tickets = conn.execute(
             "SELECT id, status, assignee, updated_at FROM tickets"

@@ -6,7 +6,7 @@ import urllib.request
 from contextlib import redirect_stdout
 from unittest import mock
 
-from backends import PostgresBackend, SqliteBackend
+from backends import SqliteBackend
 
 from kanbot import hook
 from kanbot.checkins import AUTHOR, Checkins, run_checkins, stamp_before
@@ -128,10 +128,6 @@ class CheckinsTest(SqliteBackend, unittest.TestCase):
         job = Checkins(self.store, self.server.changes, minutes=0)
         job.start()
         self.assertIsNone(job.thread)
-
-
-class PostgresCheckinsTest(PostgresBackend, CheckinsTest):
-    pass
 
 
 class HookOutputTest(unittest.TestCase):

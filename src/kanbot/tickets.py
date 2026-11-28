@@ -389,7 +389,7 @@ def list_tickets(db, query):
         args["idea"] = params["idea"] == "true"
     if "q" in params:
         escaped = re.sub(r"([\\%_])", r"\\\1", params["q"])
-        # lower() on both sides: LIKE ignores case in SQLite but not in Postgres.
+        # Case-insensitive match on the title or description.
         like = r"LIKE lower(:q) ESCAPE '\'"
         where.append(f"(lower(title) {like} OR lower(description) {like})")
         args["q"] = f"%{escaped}%"

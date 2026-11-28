@@ -14,7 +14,7 @@ Run these yourself. They change your Claude Code settings, so agents aren't allo
 
 ```sh
 uv run kanbot-hooks install                 # reports to http://127.0.0.1:8787
-uv run kanbot-hooks install --url http://nas.local:8787
+uv run kanbot-hooks install --url http://127.0.0.1:8788   # another port
 uv run kanbot-hooks status
 uv run kanbot-hooks uninstall
 ```

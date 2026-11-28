@@ -2,7 +2,7 @@
 
 Kanbot runs migrations itself at startup, passing its connection in
 config.attributes["connection"]. To use the alembic command instead, for example to draft
-a migration, set KANBOT_DATABASE_URL or pass -x url=... (see alembic.ini).
+a migration, set KANBOT_DB or pass -x url=... (see alembic.ini).
 """
 
 import os
@@ -31,7 +31,7 @@ if connection is not None:
     run(connection)
 else:
     url = context.get_x_argument(as_dictionary=True).get("url") or os.environ.get(
-        "KANBOT_DATABASE_URL", "kanban.db"
+        "KANBOT_DB", "kanban.db"
     )
     if context.is_offline_mode():
         raise SystemExit("Offline mode isn't supported; run against a database.")
