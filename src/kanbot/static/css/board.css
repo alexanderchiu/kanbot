@@ -14,6 +14,7 @@ main {
 .column-head { flex: none; display: flex; align-items: baseline; gap: 8px; height: 40px; padding: 8px 0 0 2px; border-top: 3px solid var(--dot); }
 [data-status="follow_up"] { --dot: var(--line-strong); }
 [data-status="in_progress"] { --dot: var(--hivis); }
+[data-status="in_review"] { --dot: var(--text); }
 [data-status="blocked"] { --dot: var(--danger); }
 [data-status="done"] { --dot: var(--green); }
 [data-status="cancelled"] { --dot: #b4b9bf; }

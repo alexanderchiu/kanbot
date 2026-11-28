@@ -24,6 +24,14 @@ args = sys.argv[1:]
 session = args[args.index("--session-id") + 1]
 mode = os.environ.get("FAKE_MODE", "commit")
 print(json.dumps({{"type": "system", "session_id": session}}), flush=True)
+if args[1].startswith("Review a change"):
+    risk = os.environ.get("FAKE_RISK", "low")
+    verdict = "no verdict" if risk == "none" else "Looks fine. ```json\\n" + json.dumps(
+        {{"risk": risk, "verdict": "approve", "summary": "Small and correct.",
+          "findings": [{{"severity": "low", "file": "work.txt", "issue": "Nit."}}]}}) + "\\n```"
+    print(json.dumps({{"type": "result", "subtype": "success", "is_error": False,
+                      "result": verdict}}), flush=True)
+    sys.exit(0)
 if mode == "hang":
     time.sleep(600)
 if mode == "silent":
@@ -47,7 +55,7 @@ def make_repo(path):
     return path
 
 
-class RunnerTest(SqliteBackend, unittest.TestCase):
+class RunnerBase(SqliteBackend, unittest.TestCase):
     def setUp(self):
         self.db = self.new_database()
         self.server = make_server(self.db, 0)
@@ -98,6 +106,8 @@ class RunnerTest(SqliteBackend, unittest.TestCase):
         for child in list(self.runner.children.values()):
             child.wait(30)
 
+
+class RunnerTest(RunnerBase):
     def test_run_works_on_its_own_branch_and_reports_back(self):
         ticket_id = self.ticket()
         run_id = self.queue(ticket_id)
@@ -236,3 +246,153 @@ class FinalResultTest(unittest.TestCase):
         self.addCleanup(os.unlink, log.name)
         self.assertEqual(final_result(log.name)["result"], "b")
         self.assertIsNone(final_result("/does/not/exist"))
+
+
+class ReviewTest(RunnerBase):
+    """After a run with commits: a blind review, then the user's decision."""
+
+    def finished_run(self, title="Add a thing"):
+        ticket_id = self.ticket(title)
+        run_id = self.queue(ticket_id)
+        self.runner.tick()
+        self.wait_for_exit()
+        self.runner.tick()  # Run finished: ticket to in_review, review queued and started.
+        self.wait_for_exit()
+        self.runner.tick()  # Review finished.
+        [review] = self.call("GET", f"/api/reviews?ticket={ticket_id}")[1]
+        return ticket_id, run_id, review
+
+    def ticket_status(self, ticket_id):
+        return self.call("GET", f"/api/tickets/{ticket_id}")[1]["status"]
+
+    def test_low_risk_review_then_merge(self):
+        ticket_id, _, review = self.finished_run()
+        self.assertEqual(self.ticket_status(ticket_id), "in_review")
+        self.assertEqual(
+            (review["status"], review["risk"], review["flagged"]), ("done", "low", False)
+        )
+        self.assertEqual(review["findings"][0]["file"], "work.txt")
+        # The reviewer saw only the ticket.
+        log = Path(review["log_path"]).read_text()
+        self.assertIn('"type": "result"', log)
+
+        diff = self.call("GET", f"/api/reviews/{review['id']}/diff")[1]
+        self.assertIn("+++ b/work.txt", diff["diff"])
+        self.assertIn("Do the work", diff["log"])
+
+        status, decided = self.call(
+            "POST", f"/api/reviews/{review['id']}/decision", {"action": "merge"}
+        )
+        self.assertEqual(status, 200, decided)
+        self.assertEqual(decided["outcome"], "merged")
+        self.assertEqual(self.ticket_status(ticket_id), "done")
+        # Merged into main, which is checked out here, and the branch and worktree are gone.
+        self.assertTrue((self.repo / "work.txt").exists())
+        branches = subprocess.run(
+            ["git", "-C", str(self.repo), "branch"], capture_output=True, text=True
+        ).stdout
+        self.assertNotIn("kanbot/", branches)
+        self.assertFalse(Path(review["worktree"]).exists())
+        again = self.call("POST", f"/api/reviews/{review['id']}/decision", {"action": "merge"})
+        self.assertEqual(again[0], 409)
+
+    def test_high_risk_and_failed_reviews_are_flagged(self):
+        for risk in ("high", "none"):
+            with self.subTest(risk=risk):
+                os.environ["FAKE_RISK"] = risk
+                self.addCleanup(os.environ.pop, "FAKE_RISK", None)
+                _, _, review = self.finished_run(risk)
+                self.assertTrue(review["flagged"])
+                self.assertEqual(review["risk"], "high")
+                if risk == "none":
+                    self.assertEqual(review["status"], "failed")
+        open_reviews = self.call("GET", "/api/reviews?open=true")[1]
+        self.assertEqual(len(open_reviews), 2)
+
+    def test_send_back_keeps_the_branch_for_the_next_run(self):
+        ticket_id, _, review = self.finished_run()
+        decided = self.call(
+            "POST", f"/api/reviews/{review['id']}/decision", {"action": "send_back"}
+        )[1]
+        self.assertEqual(decided["outcome"], "sent_back")
+        ticket = self.call("GET", f"/api/tickets/{ticket_id}")[1]
+        self.assertEqual((ticket["status"], ticket["assignee"]), ("follow_up", None))
+        self.assertIn("Review findings:\n- Nit.", ticket["notes"][-1]["body"])
+        second = self.queue(ticket_id)
+        self.runner.tick()
+        self.wait_for_exit()
+        self.runner.tick()
+        self.assertEqual(self.get_run(second)["commits"], 2)
+
+    def test_discard_deletes_the_branch(self):
+        ticket_id, _, review = self.finished_run()
+        self.call("POST", f"/api/reviews/{review['id']}/decision", {"action": "discard"})
+        branches = subprocess.run(
+            ["git", "-C", str(self.repo), "branch"], capture_output=True, text=True
+        ).stdout
+        self.assertNotIn("kanbot/", branches)
+        self.assertFalse((self.repo / "work.txt").exists())
+        self.assertEqual(self.ticket_status(ticket_id), "follow_up")
+        self.assertTrue(self.call("GET", f"/api/reviews/{review['id']}/diff")[1]["gone"])
+
+    def test_merge_refuses_a_dirty_checkout_and_fast_forwards_elsewhere(self):
+        _, _, review = self.finished_run()
+        (self.repo / "tracked.txt").write_text("x")
+        git = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run([*git, "add", "tracked.txt"], check=True)
+        status, error = self.call(
+            "POST", f"/api/reviews/{review['id']}/decision", {"action": "merge"}
+        )
+        self.assertEqual(status, 409)
+        self.assertIn("uncommitted changes", error["error"])
+        subprocess.run([*git, "reset", "-q", "HEAD", "tracked.txt"], check=True)
+        # With another branch checked out, main can only be fast-forwarded.
+        subprocess.run([*git, "switch", "-q", "-c", "mine"], check=True)
+        status, decided = self.call(
+            "POST", f"/api/reviews/{review['id']}/decision", {"action": "merge"}
+        )
+        self.assertEqual((status, decided["outcome"]), (200, "merged"))
+        log = subprocess.run([*git, "log", "--format=%s", "main"], capture_output=True, text=True)
+        self.assertEqual(log.stdout.split("\n")[0], "Do the work")
+
+    def test_pull_request_needs_a_remote(self):
+        _, _, review = self.finished_run()
+        status, error = self.call(
+            "POST", f"/api/reviews/{review['id']}/decision", {"action": "pull_request"}
+        )
+        self.assertEqual(status, 409)
+        self.assertIn("no remote", error["error"])
+        bad = self.call("POST", f"/api/reviews/{review['id']}/decision", {"action": "yolo"})
+        self.assertEqual(bad[0], 400)
+
+
+class ParseReviewTest(unittest.TestCase):
+    def test_reads_the_closing_json_and_defaults_to_high_risk(self):
+        from kanbot.runner import parse_review
+
+        block = '{"risk": "low", "verdict": "approve", "summary": "ok", "findings": []}'
+        text = f"Fine.\n```json\n{block}\n```"
+        self.assertEqual(parse_review(text)["risk"], "low")
+        self.assertEqual(parse_review('{"risk": "medium"}')["risk"], "high")
+        self.assertEqual(
+            parse_review('{"risk": "low", "verdict": "ship it"}')["verdict"], "changes"
+        )
+        self.assertIsNone(parse_review("no json here"))
+        self.assertIsNone(parse_review(None))
+
+
+class SupersedeTest(RunnerBase):
+    def test_a_newer_run_supersedes_an_undecided_review(self):
+        ticket_id = self.ticket()
+        for _ in range(2):
+            self.queue(ticket_id)
+            self.runner.tick()
+            self.wait_for_exit()
+            self.runner.tick()
+            self.wait_for_exit()
+            self.runner.tick()
+        older, newer = sorted(
+            self.call("GET", f"/api/reviews?ticket={ticket_id}")[1], key=lambda r: r["id"]
+        )
+        self.assertEqual((older["outcome"], newer["outcome"]), ("superseded", None))
+        self.assertEqual(len(self.call("GET", "/api/reviews?open=true")[1]), 1)

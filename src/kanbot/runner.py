@@ -163,6 +163,102 @@ def claude_command(claude, text, session_id, project, board_url):
     ]
 
 
+REVIEW_TOOLS = (
+    "Read",
+    "Glob",
+    "Grep",
+    "Bash(git diff:*)",
+    "Bash(git log:*)",
+    "Bash(git show:*)",
+    "Bash(git status:*)",
+)
+
+
+def review_prompt(ticket, base, branch):
+    """Only the ticket, on purpose: the reviewer judges the change against what was asked,
+    without the author's notes or reasoning."""
+    return f"""Review a change made by another agent. You are seeing only the ticket it worked from.
+
+Ticket #{ticket["id"]}: {ticket["title"]}
+{ticket["description"] or "(no description)"}
+
+The change is the branch {branch}, compared with {base}. Read it with
+`git diff {base}...{branch}` and `git log {base}..{branch}`, and read any files you need.
+Don't change anything.
+
+Judge whether the change does what the ticket asks, and look for bugs, security
+problems, missing tests and anything surprising. Then rate its risk:
+
+- high: it touches authentication, secrets, payments, data deletion or migrations,
+  dependencies, CI or deployment; it's large or hard to follow; it goes beyond the
+  ticket; or you found a bug or security problem. A person must look at it.
+- low: a contained change that does what the ticket asks, with nothing worrying.
+
+End your reply with a JSON block and nothing after it:
+
+```json
+{{"risk": "low or high", "verdict": "approve or changes",
+  "summary": "one or two sentences",
+  "findings": [{{"severity": "high, medium or low", "file": "path", "issue": "what and why"}}]}}
+```
+"""
+
+
+def review_command(claude, text, session_id):
+    return [
+        claude,
+        "-p",
+        text,
+        "--session-id",
+        session_id,
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--disallowedTools",
+        "Edit",
+        "Write",
+        "NotebookEdit",
+        "--allowedTools",
+        *REVIEW_TOOLS,
+    ]
+
+
+def parse_review(text):
+    """The reviewer's closing JSON block, cleaned up, or None. Anything unclear counts as
+    high risk, so it reaches the user."""
+    if not isinstance(text, str):
+        return None
+    data = None
+    decoder = json.JSONDecoder()
+    for start in reversed([i for i, char in enumerate(text) if char == "{"]):
+        try:
+            candidate, _ = decoder.raw_decode(text, start)
+        except ValueError:
+            continue
+        if isinstance(candidate, dict) and "risk" in candidate:
+            data = candidate
+            break
+    if data is None:
+        return None
+    findings = data.get("findings") if isinstance(data.get("findings"), list) else []
+    findings = [
+        {
+            "severity": str(f.get("severity", "")),
+            "file": str(f.get("file", "")),
+            "issue": str(f.get("issue", "")),
+        }
+        for f in findings
+        if isinstance(f, dict)
+    ][:50]
+    summary = data.get("summary")
+    return {
+        "risk": "low" if data.get("risk") == "low" else "high",
+        "verdict": "approve" if data.get("verdict") == "approve" else "changes",
+        "summary": summary[:2000] if isinstance(summary, str) else "",
+        "findings": findings,
+    }
+
+
 def alive(pid, session_id):
     """Whether pid is still the agent for this session (pids get reused)."""
     if not pid:
@@ -210,15 +306,28 @@ class Runner:
         for run in runs:
             if run["status"] in ("running", "stopping"):
                 self.check(run)
+        reviews = self.board.call("GET", "/api/reviews?status=queued,running")
+        for review in reviews:
+            if review["status"] == "running":
+                self.check_review(review)
         projects = self.projects()
         active = [r for r in self.board.call("GET", "/api/runs?status=running,stopping")]
+        reviewing = len(self.board.call("GET", "/api/reviews?status=running"))
+        # Reviews of finished work go first: they unblock the user.
+        for review in sorted(
+            (r for r in reviews if r["status"] == "queued"), key=lambda r: r["id"]
+        ):
+            if len(active) + reviewing >= self.max_agents:
+                break
+            if self.start_review(review):
+                reviewing += 1
         for run in sorted((r for r in runs if r["status"] == "queued"), key=lambda r: r["id"]):
             project = projects.get(run["project"])
             if project is None:
                 self.fail(run, f"Project {run['project']} isn't linked to a repository any more.")
                 continue
             in_project = sum(1 for r in active if r["project"] == run["project"])
-            if len(active) >= self.max_agents or in_project >= project["max_agents"]:
+            if len(active) + reviewing >= self.max_agents or in_project >= project["max_agents"]:
                 continue
             started = self.start(run, project)
             if started:
@@ -359,13 +468,112 @@ class Runner:
             lines.append(f"Agent's summary:\n{summary}")
         self.board.note(ticket_id, "\n".join(lines))
         ticket = self.board.call("GET", f"/api/tickets/{ticket_id}")
-        if status != "finished" and ticket["status"] == "in_progress":
-            # Free the ticket for another try; a blocked one stays as the agent left it.
+        if ticket["status"] != "in_progress":
+            return  # The agent blocked it, or someone moved it; leave it be.
+        if status == "finished" and commits:
+            self.board.call(
+                "PATCH", f"/api/tickets/{ticket_id}", {"status": "in_review", "actor": NAME}
+            )
+            self.board.call("POST", f"/api/runs/{run['id']}/review", {})
+        else:
+            # Free the ticket for another try.
             self.board.call(
                 "PATCH",
                 f"/api/tickets/{ticket_id}",
                 {"status": "follow_up", "assignee": None, "actor": NAME},
             )
+
+    def start_review(self, review):
+        """Start a fresh session that reviews the branch, knowing only the ticket."""
+        worktree = review["worktree"]
+        try:
+            if not worktree or not Path(worktree).is_dir():
+                raise RuntimeError(f"the worktree {worktree} is gone")
+            ticket = self.board.call("GET", f"/api/tickets/{review['ticket_id']}")
+            session_id = str(uuid.uuid4())
+            log_path = self.data_dir / "reviews" / f"{review['id']}.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            command = review_command(
+                self.claude,
+                review_prompt(ticket, review["base_branch"], review["branch"]),
+                session_id,
+            )
+            with open(log_path, "ab") as log:
+                child = subprocess.Popen(
+                    command,
+                    cwd=worktree,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+        except Exception as error:
+            self.board.call(
+                "PATCH",
+                f"/api/reviews/{review['id']}",
+                {
+                    "status": "failed",
+                    "error": f"Couldn't start the review: {error}",
+                    "ended_at": stamp(),
+                },
+            )
+            return False
+        self.children[child.pid] = child
+        self.board.call(
+            "PATCH",
+            f"/api/reviews/{review['id']}",
+            {
+                "status": "running",
+                "session_id": session_id,
+                "pid": child.pid,
+                "log_path": str(log_path),
+                "started_at": stamp(),
+            },
+        )
+        return True
+
+    def check_review(self, review):
+        child = self.children.get(review["pid"])
+        running = (
+            child.poll() is None
+            if child is not None
+            else alive(review["pid"], review["session_id"] or "")
+        )
+        if running:
+            started = datetime.strptime(review["started_at"], "%Y-%m-%dT%H:%M:%SZ")
+            if time.time() - started.replace(tzinfo=UTC).timestamp() > self.timeout:
+                self.stop(review["pid"])
+            return
+        self.children.pop(review["pid"], None)
+        result = final_result(review["log_path"]) if review["log_path"] else None
+        verdict = parse_review(result.get("result") if result else None)
+        ticket_id = review["ticket_id"]
+        if verdict is None:
+            self.board.call(
+                "PATCH",
+                f"/api/reviews/{review['id']}",
+                {
+                    "status": "failed",
+                    "risk": "high",
+                    "error": "The reviewer didn't return a verdict. Read the diff yourself.",
+                    "ended_at": stamp(),
+                },
+            )
+            self.board.note(
+                ticket_id,
+                f"Review of {review['branch']} failed, so it's flagged for you in Reviews.",
+            )
+            return
+        self.board.call(
+            "PATCH",
+            f"/api/reviews/{review['id']}",
+            {**verdict, "status": "done", "ended_at": stamp()},
+        )
+        if verdict["risk"] == "high":
+            head = f"Review flagged {review['branch']} as high risk; it needs your look in Reviews."
+        else:
+            head = f"Review: {review['branch']} is low risk ({verdict['verdict']})."
+        self.board.note(ticket_id, f"{head}\n{verdict['summary']}".strip())
 
     def fail(self, run, error, release=False):
         self.board.call(

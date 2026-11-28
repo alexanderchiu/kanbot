@@ -71,6 +71,11 @@ API_DOCS = {
         "PATCH /api/runs/{id}": 'Update a run. Send {"status": "stopping"} to stop it; '
         "kanbot-runner reports its progress here.",
         "GET /api/runs/{id}/log": "The end of a run's Claude Code output, as stream-json lines.",
+        "GET /api/reviews": "List reviews of agent branches, flagged high-risk ones first. "
+        "open=true keeps those still waiting on a decision; also status and ticket.",
+        "GET /api/reviews/{id}/diff": "The branch's diff, stat and commits against its base.",
+        "POST /api/reviews/{id}/decision": 'Decide on a reviewed branch: {"action": "merge"}, '
+        '"pull_request", "send_back" or "discard". Meant for the user, from the Reviews tab.',
         "POST /api/agent-events": "Report a Claude Code hook event. Used by the hooks that "
         "kanbot-hooks installs; agents don't call it directly. The reply can carry a "
         "message, such as a check-in question, that the hook shows the agent.",

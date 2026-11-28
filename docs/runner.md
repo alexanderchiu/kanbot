@@ -7,9 +7,26 @@ Kanbot can start Claude Code on a ticket for you. Open a ticket whose project is
 1. claims the ticket for `kanbot-runner` and moves it to In progress;
 2. creates a git worktree of the project's repository on a local branch, `kanbot/<ticket>`, starting from the project's base branch. Worktrees live in `~/.local/share/kanbot/worktrees/<project>/<ticket>`, so your own checkout is never touched;
 3. starts `claude -p` in the worktree, with the ticket, its notes and these rules as the prompt;
-4. when the session ends, records how many commits the branch has, Claude's closing summary and a note on the ticket.
+4. when the session ends, records how many commits the branch has, Claude's closing summary and a note on the ticket;
+5. if the branch has commits, moves the ticket to **In review** and starts a review.
 
 The agent commits on its branch. It never pushes, merges or switches branches. If it needs you, such as for a decision, a download or anything that costs money, it adds a note and sets the ticket to blocked. A run that fails or is stopped puts the ticket back in Follow-up and unassigns it. A second run on the same ticket carries on from the same branch.
+
+## Reviews
+
+Each branch is reviewed by a fresh Claude Code session that sees only the ticket's title and description, not the first agent's notes or summary, so it judges the change against what was asked. It reads the diff and any files it needs, can't change anything, and rates the change:
+
+- **High risk:** it touches authentication, secrets, payments, data deletion, migrations, dependencies, CI or deployment; it's large or hard to follow; it goes beyond the ticket; or the reviewer found a bug. These are flagged for you, with a count on the **Reviews** tab. A review that fails counts as high risk.
+- **Low risk:** a contained change that does what the ticket asks.
+
+The **Reviews** tab lists branches waiting on you, flagged ones first, with the reviewer's summary and findings and the diff. For each you can:
+
+- **Merge** it into the project's base branch, here on this machine. If the base branch is checked out in your repository, Kanbot merges there, and refuses if you have uncommitted changes. Otherwise it only fast-forwards. The ticket moves to Done, and the branch and worktree are deleted.
+- **Open pull request**: push the branch to the repository's remote and open a GitHub pull request with `gh`, for a human review. The ticket stays In review.
+- **Send back**: the ticket returns to Follow-up with the findings as a note. The branch is kept, so the next run carries on from it.
+- **Discard**: delete the branch and its worktree, and return the ticket to Follow-up.
+
+Nothing is merged or pushed until you choose. A newer run on the same ticket supersedes an older review you hadn't decided on.
 
 ## Watching and stopping runs
 

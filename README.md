@@ -28,7 +28,7 @@ Agents create and update tickets through a JSON API while they work, and you wat
 - **Agents view:** which Claude Code sessions are working, waiting for your input or stopped by a usage limit, with model, ticket, time, turns and tokens. See [Agent sessions](#agent-sessions).
 - **Live updates:** changes appear straight away, without reloading, pushed from the server as server-sent events.
 - **Projects:** link each project tag to its git repository on this machine, in the **Projects** tab, so agents run by Kanbot know where to work.
-- **Agent runs:** press **Run with agent** on a ticket, and `kanbot-runner` starts Claude Code on it in a separate worktree and local branch. See [docs/runner.md](docs/runner.md).
+- **Agent runs:** press **Run with agent** on a ticket, and `kanbot-runner` starts Claude Code on it in a separate worktree and local branch. A second agent then reviews the branch, seeing only the ticket, and the **Reviews** tab shows the diff, flags high-risk changes, and lets you merge, open a pull request, send it back or discard it. See [docs/runner.md](docs/runner.md).
 - **Search and shortcuts:** search, project filters, and `N` and `/` keyboard shortcuts.
 - **Local only:** a single Python process on your machine, with the data in one SQLite file and versioned schema migrations. It answers on localhost only.
 

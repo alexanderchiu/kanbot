@@ -1,6 +1,7 @@
 export const COLUMNS = [
   { status: "follow_up", label: "Follow-up" },
   { status: "in_progress", label: "In progress" },
+  { status: "in_review", label: "In review" },
   { status: "blocked", label: "Blocked" },
   { status: "done", label: "Done" },
 ];

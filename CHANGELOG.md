@@ -13,6 +13,7 @@ All notable changes to Kanbot. The format follows [Keep a Changelog](https://kee
 
 - Projects: link project tags to local git repositories, in a new **Projects** tab and `/api/projects/{name}`.
 - Agent runs: **Run with agent** on a ticket queues a run, and the new `kanbot-runner` service starts Claude Code on it in a git worktree on a local branch, `kanbot/<ticket>`, then records the commits and summary. See [docs/runner.md](docs/runner.md).
+- Blind reviews: a fresh agent session reviews each finished branch, seeing only its ticket, and rates it low or high risk. A new **In review** status and **Reviews** tab show the diff and findings, flag high-risk branches, and let you merge, open a pull request, send back or discard.
 - Hourly check-ins: the server adds a note asking about assigned tickets that have sat in progress or blocked for an hour without changes, and agents with the hooks see the question in their session. `--checkin-minutes` / `KANBOT_CHECKIN_MINUTES` sets the period, `0` turns it off.
 
 ### Changed

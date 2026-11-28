@@ -15,6 +15,14 @@ from kanbot.db import Database
 from kanbot.errors import ApiError
 from kanbot.events import Changes
 from kanbot.projects import delete_project, get_project, list_projects, save_project
+from kanbot.reviews import (
+    decide,
+    get_review,
+    list_reviews,
+    queue_review,
+    review_diff,
+    update_review,
+)
 from kanbot.runs import get_run, list_runs, run_log, start_run, update_run
 from kanbot.stats import ticket_stats
 from kanbot.tickets import (
@@ -37,6 +45,10 @@ PROJECT_PATH = re.compile(r"^/api/projects/([^/]{1,200})$")
 RUN_TICKET_PATH = re.compile(r"^/api/tickets/(\d{1,18})/run$")
 RUN_PATH = re.compile(r"^/api/runs/(\d{1,18})$")
 RUN_LOG_PATH = re.compile(r"^/api/runs/(\d{1,18})/log$")
+RUN_REVIEW_PATH = re.compile(r"^/api/runs/(\d{1,18})/review$")
+REVIEW_PATH = re.compile(r"^/api/reviews/(\d{1,18})$")
+REVIEW_DIFF_PATH = re.compile(r"^/api/reviews/(\d{1,18})/diff$")
+REVIEW_DECIDE_PATH = re.compile(r"^/api/reviews/(\d{1,18})/decision$")
 STATIC_PREFIX = "/static/"
 # A comment line on idle event streams, so dead connections are noticed and closed.
 HEARTBEAT_SECONDS = 15
@@ -189,6 +201,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, update_run(db, int(run[1]), self.read_body()))
         if (run := RUN_LOG_PATH.match(path)) and method == "GET":
             return self.send_json(200, run_log(db, int(run[1])))
+        if (run := RUN_REVIEW_PATH.match(path)) and method == "POST":
+            return self.send_json(201, queue_review(db, int(run[1])))
+        if path == "/api/reviews" and method == "GET":
+            params = {k: v[-1] for k, v in parse_qs(url.query).items()}
+            return self.send_json(200, list_reviews(db, params))
+        if (review := REVIEW_PATH.match(path)) and method in ("GET", "PATCH"):
+            if method == "GET":
+                return self.send_json(200, get_review(db, int(review[1])))
+            return self.send_json(200, update_review(db, int(review[1]), self.read_body()))
+        if (review := REVIEW_DIFF_PATH.match(path)) and method == "GET":
+            return self.send_json(200, review_diff(db, int(review[1])))
+        if (review := REVIEW_DECIDE_PATH.match(path)) and method == "POST":
+            return self.send_json(200, decide(db, int(review[1]), self.read_body()))
         if path == "/api/agent-events" and method == "POST":
             result = record_event(db, self.read_body(), self.server.checkins)
             if "ignored" in result:

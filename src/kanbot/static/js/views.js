@@ -1,10 +1,11 @@
 import { $, board } from "./dom.js";
 import { showAgents } from "./agents.js";
 import { showProjects } from "./projects.js";
+import { showReviews } from "./reviews.js";
 import { showStats } from "./stats.js";
 
-// The header switch: the hash picks the board, Stats, Agents or Projects.
-const VIEWS = { "#stats": "stats", "#agents": "agents", "#projects": "projects" };
+// The header switch: the hash picks the board, Stats, Agents, Reviews or Projects.
+const VIEWS = { "#stats": "stats", "#agents": "agents", "#reviews": "reviews", "#projects": "projects" };
 
 export const currentView = () => VIEWS[location.hash] ?? "board";
 
@@ -15,13 +16,15 @@ export function applyView() {
   $("stats-view").hidden = view !== "stats";
   $("agents-view").hidden = view !== "agents";
   $("projects-view").hidden = view !== "projects";
-  for (const name of ["board", "stats", "agents", "projects"]) {
+  $("reviews-view").hidden = view !== "reviews";
+  for (const name of ["board", "stats", "agents", "reviews", "projects"]) {
     const link = $(`view-${name}`);
     if (name === view) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
   }
   showStats(view === "stats");
   showAgents(view === "agents");
   showProjects(view === "projects");
+  showReviews(view === "reviews");
 }
 
 window.addEventListener("hashchange", applyView);

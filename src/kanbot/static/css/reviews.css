@@ -1,0 +1,42 @@
+/* Reviews view */
+body[data-view="reviews"] header .search,
+body[data-view="reviews"] header .toggle,
+body[data-view="reviews"] header #filter { display: none; }
+#reviews-view { flex: 1; min-height: 0; padding: 4px 20px 24px; overflow-y: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+.reviews-body { max-width: 1100px; margin: 0 auto; display: grid; align-content: start; gap: 10px; }
+.reviews-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.reviews-note, .reviews-empty { margin: 0; color: var(--text-3); }
+.reviews-empty { padding: 40px 0; text-align: center; }
+.review { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--line-strong); border-radius: var(--radius); }
+.review[data-risk="low"] { border-left-color: var(--green); }
+/* High risk is the one the user must look at: hi-vis, framed in ink. */
+.review[data-flagged="yes"] { border: 2px solid var(--text); border-left: 6px solid var(--hivis); }
+.review-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.review-state { font-weight: 800; font-stretch: 62%; font-size: 18px; line-height: 1; }
+.review[data-flagged="yes"] .review-state { padding: 2px 6px; background: var(--hivis); box-shadow: inset 0 0 0 2px var(--text); }
+.review-title { min-width: 0; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.review-meta { color: var(--text-3); font-size: 12px; }
+.review-summary { margin: 8px 0 0; color: var(--text-2); }
+.review-findings { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.review-findings li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 0; border-top: 1px solid var(--line); }
+.finding-severity { min-width: 52px; color: var(--text-3); font-size: 12px; font-weight: 700; }
+.review-findings li[data-severity="high"] .finding-severity { color: var(--danger); }
+.review-findings li[data-severity="medium"] .finding-severity { color: var(--orange); }
+.finding-file { padding: 0 5px; background: var(--raised); border-radius: 4px; font-size: 12px; overflow-wrap: anywhere; }
+.finding-issue { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.review-diff { margin-top: 10px; }
+.review-diff > summary { font-weight: 700; }
+.diff, .diff-stat, .diff-log { margin: 8px 0 0; padding: 8px 0; overflow-x: auto; background: var(--raised); border-radius: var(--radius); font: 12px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: normal; }
+.diff-stat, .diff-log { padding: 8px 10px; white-space: pre-wrap; }
+.diff { max-height: 70vh; overflow: auto; }
+.diff-line { display: block; padding: 0 10px; white-space: pre; }
+.diff-line.diff-file { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); font-weight: 700; }
+.diff-line.diff-meta { color: var(--text-3); }
+.diff-line.diff-hunk { color: var(--purple); }
+.diff-line.diff-add { background: var(--green-bg); color: #065f3b; }
+.diff-line.diff-del { background: var(--danger-bg); color: var(--danger); }
+.review-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.review-actions .button:disabled { color: var(--text-3); border-color: var(--line); background: none; cursor: default; }
+@media (max-width: 800px) {
+  #reviews-view { padding: 4px 8px 24px; overflow-y: visible; }
+}

@@ -7,10 +7,15 @@ Queries are plain SQL in each module.
 
 import sqlalchemy as sa
 
-STATUSES = ("follow_up", "in_progress", "blocked", "done", "cancelled")
+STATUSES = ("follow_up", "in_progress", "in_review", "blocked", "done", "cancelled")
 PRIORITIES = ("high", "medium", "low")
 # A run is one agent session working on a ticket, started by kanbot-runner.
 RUN_STATUSES = ("queued", "running", "stopping", "finished", "failed", "stopped")
+# A review is a fresh agent session that reads a finished run's branch, seeing only the
+# ticket, and rates the change's risk.
+REVIEW_STATUSES = ("queued", "running", "done", "failed")
+RISKS = ("low", "high")
+OUTCOMES = ("merged", "pull_request", "sent_back", "discarded", "superseded")
 
 # As created by the baseline migration. SQLite only treats INTEGER PRIMARY KEY as the row
 # ID, and its integers are 64-bit anyway.
@@ -145,5 +150,31 @@ runs = sa.Table(
     sa.Column("updated_at", sa.Text, nullable=False),
     sa.CheckConstraint(one_of("status", RUN_STATUSES), name="runs_status"),
     sa.Index("runs_ticket", "ticket_id"),
+    sqlite_autoincrement=True,
+)
+
+reviews = sa.Table(
+    "reviews",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("run_id", sa.Integer, nullable=False, unique=True),
+    sa.Column("ticket_id", sa.BigInteger, nullable=False),
+    sa.Column("status", sa.Text, nullable=False),
+    sa.Column("session_id", sa.Text),
+    sa.Column("pid", sa.Integer),
+    sa.Column("log_path", sa.Text),
+    sa.Column("risk", sa.Text),
+    sa.Column("verdict", sa.Text),
+    sa.Column("summary", sa.Text),
+    sa.Column("findings", sa.Text),
+    sa.Column("error", sa.Text),
+    sa.Column("outcome", sa.Text),
+    sa.Column("outcome_detail", sa.Text),
+    sa.Column("created_at", sa.Text, nullable=False),
+    sa.Column("started_at", sa.Text),
+    sa.Column("ended_at", sa.Text),
+    sa.Column("updated_at", sa.Text, nullable=False),
+    sa.CheckConstraint(one_of("status", REVIEW_STATUSES), name="reviews_status"),
+    sa.Index("reviews_ticket", "ticket_id"),
     sqlite_autoincrement=True,
 )
