@@ -112,6 +112,27 @@ def make_worktree(repo, path, branch, base):
         git(repo, "worktree", "add", str(path), branch)
     else:
         git(repo, "worktree", "add", "-b", branch, str(path), base)
+    link_installed(repo, path)
+
+
+# Installed packages aren't in git, so a fresh worktree lacks them. Agents may not install
+# anything, so the worktree borrows the repository's own copy.
+INSTALLED = ("node_modules",)
+
+
+def link_installed(repo, path):
+    for name in INSTALLED:
+        source, target = Path(repo) / name, Path(path) / name
+        if source.is_dir() and not target.exists():
+            target.symlink_to(source, target_is_directory=True)
+            # A pattern such as node_modules/ only matches folders, not this link, so keep
+            # it out of commits with the repository's own, untracked exclude file.
+            common = Path(repo) / git(repo, "rev-parse", "--git-common-dir")
+            exclude = common / "info" / "exclude"
+            lines = exclude.read_text().splitlines() if exclude.exists() else []
+            if name not in lines:
+                exclude.parent.mkdir(parents=True, exist_ok=True)
+                exclude.write_text("\n".join([*lines, name]) + "\n")
 
 
 def command_rules(project):
@@ -349,6 +370,9 @@ class Runner:
             if project is None:
                 self.fail(run, f"Project {run['project']} isn't linked to a repository any more.")
                 continue
+            ticket = self.board.call("GET", f"/api/tickets/{run['ticket_id']}")
+            if ticket["blocked_by"]:
+                continue  # Waits until the tickets it depends on are done.
             in_project = sum(1 for r in active if r["project"] == run["project"])
             if len(active) + reviewing >= self.max_agents or in_project >= project["max_agents"]:
                 continue

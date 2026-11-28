@@ -490,3 +490,33 @@ class TakeOverTest(RunnerBase):
         self.assertNotIn("Read", review_command("claude", "p", "s", project)[-1:])
         bare = prompt(ticket, {"branch": "kanbot/1"}, {**project, "allowed_tools": ""}, "x")
         self.assertIn("can't run the project's tests", bare)
+
+
+class OrderTest(RunnerBase):
+    def test_runs_wait_for_their_dependencies(self):
+        first = self.ticket("first")
+        second = self.call(
+            "POST", "/api/tickets", {"title": "second", "project": "atlas", "depends_on": [first]}
+        )[1]["id"]
+        later = self.queue(second)
+        self.runner.tick()
+        self.assertEqual(self.get_run(later)["status"], "queued")
+        self.call("PATCH", f"/api/tickets/{first}", {"status": "done"})
+        self.runner.tick()
+        self.assertEqual(self.get_run(later)["status"], "running")
+        self.wait_for_exit()
+
+    def test_worktrees_borrow_installed_packages(self):
+        (self.repo / "node_modules" / "tool").mkdir(parents=True)
+        run_id = self.queue(self.ticket())
+        self.runner.tick()
+        self.wait_for_exit()
+        linked = Path(self.get_run(run_id)["worktree"]) / "node_modules"
+        self.assertTrue(linked.is_symlink())
+        self.assertTrue((linked / "tool").is_dir())
+        status = subprocess.run(
+            ["git", "-C", str(linked.parent), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+        ).stdout
+        self.assertNotIn("node_modules", status)
