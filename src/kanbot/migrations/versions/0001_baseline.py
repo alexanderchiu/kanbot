@@ -100,14 +100,6 @@ def upgrade():
     )
     op.create_index("agent_parent", "agent_sessions", ["parent_key"])
 
-    if op.get_bind().dialect.name == "postgresql":
-        # Supabase serves tables in the public schema through its Data API, where its
-        # default grants would let anyone holding the project's anon key read and write
-        # them. Row level security with no policies shuts that out. Kanbot connects as
-        # the tables' owner, which RLS doesn't apply to.
-        for table in (*TABLES, "alembic_version"):
-            op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
-
 
 def downgrade():
     for table in reversed(TABLES):
