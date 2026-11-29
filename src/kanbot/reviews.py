@@ -229,10 +229,14 @@ def merge(review):
         message = f"Merge {branch}: {review['ticket_title']}\n\nTicket #{review['ticket_id']}."
         result = git(repo, "merge", "--no-ff", "-m", message, branch, check=False)
         if result.returncode:
+            conflicts = git(repo, "diff", "--name-only", "--diff-filter=U", check=False)
             git(repo, "merge", "--abort", check=False)
-            raise ApiError(
-                409, f"{branch} doesn't merge cleanly into {base}. Send it back to be redone."
-            )
+            if conflicts.stdout.strip():
+                raise ApiError(
+                    409, f"{branch} doesn't merge cleanly into {base}. Send it back to be redone."
+                )
+            output = (result.stderr or result.stdout).strip()
+            raise ApiError(409, f"Merging {branch} into {base} failed: {output}")
         return git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
     # The base branch isn't checked out here, so only a fast-forward can move it safely.
     if git(repo, "merge-base", "--is-ancestor", base, branch, check=False).returncode:
