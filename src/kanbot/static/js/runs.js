@@ -3,6 +3,7 @@ import { onChange } from "./live.js";
 import { $, el } from "./dom.js";
 import { timestamp } from "./format.js";
 import { showToast } from "./toast.js";
+import { closeTranscripts, transcriptView } from "./transcript.js";
 
 // Agent runs in the ticket panel: start one, watch it, stop it. Run text comes from agents,
 // so it only ever goes in as text nodes.
@@ -42,20 +43,7 @@ function runRow(run) {
   row.append(head);
   if (run.error) row.append(el("p", "run-error", run.error));
   if (run.summary) row.append(el("p", "run-summary", run.summary));
-  if (run.log_path) {
-    const log = el("details", "run-log");
-    const summary = el("summary", "", "Log");
-    const pre = el("pre");
-    log.append(summary, pre);
-    log.addEventListener("toggle", async () => {
-      if (!log.open) return;
-      try {
-        const data = await api("GET", `/api/runs/${run.id}/log`);
-        pre.textContent = (data.truncated ? "…\n" : "") + data.log;
-      } catch (error) { pre.textContent = error.message; }
-    });
-    row.append(log);
-  }
+  if (run.log_path) row.append(transcriptView(run));
   return row;
 }
 
@@ -82,6 +70,7 @@ async function loadRuns() {
 }
 
 export function showRuns(current) {
+  if (current?.id !== ticket?.id) closeTranscripts();
   ticket = current;
   $("runs-section").hidden = !current;
   $("runs").replaceChildren();
@@ -97,5 +86,5 @@ $("run-agent").addEventListener("click", async () => {
   } catch (error) { showToast(error.message); }
 });
 
-$("dialog").addEventListener("close", () => { ticket = null; });
+$("dialog").addEventListener("close", () => { ticket = null; closeTranscripts(); });
 onChange(["tickets"], () => loadRuns());

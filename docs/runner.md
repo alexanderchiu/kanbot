@@ -32,7 +32,11 @@ High-risk branches are never merged or pushed until you choose. A newer run on t
 
 ## Watching and stopping runs
 
-The ticket panel lists the ticket's runs, with their status, branch, commits, summary and log. **Stop** ends a run. The session also shows in the **Agents** view, if you've installed the hooks.
+The ticket panel lists the ticket's runs, with their status, branch, commits and summary. **Stop** ends a run. The session also shows in the **Agents** view, if you've installed the hooks.
+
+Open a run's **Transcript** to see what the agent is doing: what it says, each tool it calls (the command, file or search) and the start of what came back, refusals, and how the session ended. Thinking isn't shown. While the run is going, the transcript follows it every few seconds. **Raw log** shows the end of the stream-json output it's read from. `GET /api/runs/{id}/transcript` serves the same entries; pass `after` with the last read's `offset` to get only what's new.
+
+To join in, copy the command under the transcript, `cd <worktree> && claude --resume <session>`, and run it in a terminal. It opens the agent's session interactively, with its whole conversation, in its worktree on its branch. An agent runs as `claude -p` with no terminal attached, so you can't type into it while it runs: press **Stop** first, then resume. The command is shown until the branch is merged or discarded, which deletes the worktree. Work you commit there stays on the run's branch, `kanbot/<ticket>`. When you're done, **Run with agent** again carries on from it and gets the branch reviewed, or merge it yourself.
 
 ## Limits
 
