@@ -50,7 +50,27 @@ def main(argv=None):
     commands.add_parser(
         "migrate", parents=[database_again], help="Bring the database schema up to date, then exit"
     )
+    watch = commands.add_parser(
+        "watch",
+        help="Follow an agent run's transcript until it ends, then print how to resume it",
+    )
+    watch.add_argument("run", nargs="?", type=int, help="The run's number")
+    watch.add_argument("--ticket", type=int, help="Watch the ticket's latest run instead")
+    watch.add_argument(
+        "--url",
+        default=env("KANBOT_URL", "http://127.0.0.1:8787"),
+        help="Kanbot's address (env KANBOT_URL)",
+    )
+    watch.add_argument(
+        "--no-follow", action="store_true", help="Print the transcript so far and exit"
+    )
     args = parser.parse_args(argv)
+
+    if args.command == "watch":
+        from kanbot.watch import main as watch_main
+
+        watch_main(args)
+        return
 
     if args.command == "migrate":
         db = Database(args.db)
