@@ -5,12 +5,14 @@ on this machine, picks it up, works in a git worktree on its own local branch, a
 reports back through PATCH /api/runs/{id}. Nothing is pushed or merged by a run.
 """
 
+import shlex
 from pathlib import Path
 
 from kanbot.db import now
 from kanbot.errors import ApiError
 from kanbot.schema import RUN_STATUSES
 from kanbot.tickets import fetch_ticket
+from kanbot.transcript import read_transcript
 
 ACTIVE = ("queued", "running", "stopping")
 # Fields kanbot-runner reports as a run goes along.
@@ -148,3 +150,30 @@ def run_log(db, run_id):
         log.seek(max(0, size - LOG_TAIL_BYTES))
         data = log.read().decode("utf-8", "replace")
     return {"id": run_id, "log": data, "truncated": size > LOG_TAIL_BYTES}
+
+
+def resume_command(run):
+    """The shell command that continues a run's session interactively, or None once the
+    worktree is gone (merging or discarding the branch removes it)."""
+    if not (run["worktree"] and run["session_id"] and Path(run["worktree"]).is_dir()):
+        return None
+    return f"cd {shlex.quote(run['worktree'])} && claude --resume {shlex.quote(run['session_id'])}"
+
+
+def run_transcript(db, run_id, params):
+    """A run's log as readable entries, from byte offset `after` (default the start)."""
+    after = params.get("after", "0")
+    if not after.isdigit():
+        raise ApiError(400, "after must be a byte offset.")
+    run = get_run(db, run_id)
+    path = Path(run["log_path"]) if run["log_path"] else None
+    size = path.stat().st_size if path and path.is_file() else 0
+    # A log shorter than the offset was replaced, so read the new one from the start.
+    after = int(after) if int(after) <= size else 0
+    return {
+        "id": run_id,
+        "status": run["status"],
+        "active": run["status"] in ACTIVE,
+        "resume": resume_command(run),
+        **read_transcript(path, after),
+    }

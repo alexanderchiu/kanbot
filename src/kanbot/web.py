@@ -26,7 +26,7 @@ from kanbot.reviews import (
     review_diff,
     update_review,
 )
-from kanbot.runs import get_run, list_runs, run_log, start_run, update_run
+from kanbot.runs import get_run, list_runs, run_log, run_transcript, start_run, update_run
 from kanbot.stats import ticket_stats
 from kanbot.tickets import (
     add_note,
@@ -49,6 +49,7 @@ PROJECT_PATH = re.compile(r"^/api/projects/([^/]{1,200})$")
 RUN_TICKET_PATH = re.compile(r"^/api/tickets/(\d{1,18})/run$")
 RUN_PATH = re.compile(r"^/api/runs/(\d{1,18})$")
 RUN_LOG_PATH = re.compile(r"^/api/runs/(\d{1,18})/log$")
+RUN_TRANSCRIPT_PATH = re.compile(r"^/api/runs/(\d{1,18})/transcript$")
 RUN_REVIEW_PATH = re.compile(r"^/api/runs/(\d{1,18})/review$")
 REVIEW_PATH = re.compile(r"^/api/reviews/(\d{1,18})$")
 REVIEW_DIFF_PATH = re.compile(r"^/api/reviews/(\d{1,18})/diff$")
@@ -234,6 +235,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, update_run(db, int(run[1]), self.read_body()))
         if (run := RUN_LOG_PATH.match(path)) and method == "GET":
             return self.send_json(200, run_log(db, int(run[1])))
+        if (run := RUN_TRANSCRIPT_PATH.match(path)) and method == "GET":
+            params = {k: v[-1] for k, v in parse_qs(url.query).items()}
+            return self.send_json(200, run_transcript(db, int(run[1]), params))
         if (run := RUN_REVIEW_PATH.match(path)) and method == "POST":
             return self.send_json(201, queue_review(db, int(run[1])))
         if path == "/api/reviews" and method == "GET":

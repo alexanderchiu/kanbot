@@ -139,6 +139,16 @@ class RunnerTest(RunnerBase):
         self.assertIn("Run 1 started", notes[0])
         self.assertIn("Run 1 finished: 1 commit on kanbot/1.", notes[1])
         self.assertIn('"type": "result"', self.call("GET", f"/api/runs/{run_id}/log")[1]["log"])
+        transcript = self.call("GET", f"/api/runs/{run_id}/transcript")[1]
+        self.assertEqual(
+            transcript["entries"][-1], {"kind": "done", "text": "Session finished: Did the work."}
+        )
+        self.assertFalse(transcript["active"])
+        self.assertIn(f"claude --resume {run['session_id']}", transcript["resume"])
+        self.assertTrue(transcript["resume"].startswith(f"cd {run['worktree']} && "))
+        again = self.call("GET", f"/api/runs/{run_id}/transcript?after={transcript['offset']}")
+        self.assertEqual(again[1]["entries"], [])
+        self.assertEqual(self.call("GET", f"/api/runs/{run_id}/transcript?after=x")[0], 400)
 
         # A second run on the same ticket reuses its branch and worktree.
         second = self.queue(ticket_id)

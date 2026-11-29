@@ -76,6 +76,10 @@ API_DOCS = {
         "PATCH /api/runs/{id}": 'Update a run. Send {"status": "stopping"} to stop it; '
         "kanbot-runner reports its progress here.",
         "GET /api/runs/{id}/log": "The end of a run's Claude Code output, as stream-json lines.",
+        "GET /api/runs/{id}/transcript": "The run's session as readable entries ({kind, text}: "
+        "start, text, tool, output, denied, error, done) and resume, the shell command that "
+        "continues the session in a terminal. Pass after=<offset> from the last read to get "
+        "only what is new.",
         "GET /api/reviews": "List reviews of agent branches, flagged high-risk ones first. "
         "open=true keeps those still waiting on a decision; also status and ticket.",
         "GET /api/reviews/{id}/diff": "The branch's diff, stat and commits against its base.",
