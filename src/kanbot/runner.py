@@ -35,6 +35,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
+from kanbot.notify import Notifier, send
 from kanbot.projects import split_rules
 from kanbot.scheduler import Scheduler
 
@@ -458,6 +459,7 @@ class Runner:
         timeout_minutes=60,
         auto_merge=True,
         retro=True,
+        notify=None,
     ):
         self.auto_merge = auto_merge
         self.retro = retro
@@ -469,6 +471,7 @@ class Runner:
         self.children = {}
         self.interval = None
         self.scheduler = Scheduler(self)
+        self.notifier = Notifier(board, self.data_dir, notify) if notify else None
 
     def projects(self):
         return {p["name"]: p for p in self.board.call("GET", "/api/projects") if p["registered"]}
@@ -490,10 +493,15 @@ class Runner:
 
     def tick(self):
         """One pass: look after running agents, start queued runs there's room for, then
-        run the scheduler's due jobs."""
+        run the scheduler's due jobs and announce anything new that waits on the user."""
         self.heartbeat()
         self.start_queued()
         self.scheduler.run_due()
+        if self.notifier:
+            try:
+                self.notifier.run()
+            except (OSError, subprocess.SubprocessError) as error:
+                print(f"{NAME}: couldn't notify: {error}", file=sys.stderr, flush=True)
 
     def start_queued(self):
         runs = self.board.call("GET", "/api/runs?status=queued,running,stopping")
@@ -933,6 +941,12 @@ def main(argv=None):
         default=env("KANBOT_RETRO", "1") == "0",
         help="Don't run /retro after a run (env KANBOT_RETRO=0)",
     )
+    parser.add_argument(
+        "--no-notify",
+        action="store_true",
+        default=env("KANBOT_NOTIFY", "1") == "0",
+        help="No desktop notifications (env KANBOT_NOTIFY=0)",
+    )
     parser.add_argument("--interval", type=float, default=5, help="Seconds between checks")
     parser.add_argument("--once", action="store_true", help="Make one pass, then exit")
     args = parser.parse_args(argv)
@@ -944,6 +958,7 @@ def main(argv=None):
         args.timeout_minutes,
         auto_merge=not args.no_auto_merge,
         retro=not args.no_retro,
+        notify=None if args.no_notify else send,
     )
     print(f"{NAME} watching {args.url}, using {args.claude}", flush=True)
     if args.once:
