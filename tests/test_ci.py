@@ -16,7 +16,9 @@ if (here / "refuse").exists():
 if sys.argv[1:3] == ["run", "list"]:
     print((here / "runs.json").read_text())
 else:
-    print("AssertionError: 'started' != 'stopped'")
+    print("test\\tstep\\t2026-01-01T00:00:00.1Z AssertionError: 'started' != 'stopped'")
+    print("test\\tstep\\t2026-01-01T00:00:00.2Z ##[error]Process completed with exit code 1.")
+    print("test\\tstep\\t2026-01-01T00:00:00.3Z Cleaning up orphan processes")
 """
 
 
@@ -56,7 +58,8 @@ class CiWatchTest(RunnerBase):
         self.assertEqual((ticket["title"], ticket["priority"]), ("CI is failing: CI", "high"))
         self.assertIn("actions/runs/2", ticket["description"])
         notes = self.call("GET", f"/api/tickets/{ticket['id']}")[1]["notes"]
-        self.assertIn("AssertionError", notes[0]["body"])
+        self.assertIn("\nAssertionError", notes[0]["body"])
+        self.assertNotIn("Cleaning up", notes[0]["body"])
         kinds = [i["kind"] for i in self.call("GET", "/api/inbox")[1]["items"]]
         self.assertEqual(kinds, ["ci"])
 
