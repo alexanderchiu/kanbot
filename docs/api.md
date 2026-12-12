@@ -88,6 +88,8 @@ Check-ins are the `checkins` job of the scheduler in `kanbot-runner`, which call
 | `GET /api/projects` | List project tags with ticket counts |
 | `GET /api/stats` | Ticket counts and average and median completion time, overall and by creator, assignee, project and priority; filter with `project` |
 | `GET /api/events` | A stream of server-sent events, one after each change (see below) |
+| `GET /api/inbox` | What's waiting on you (see below) |
+| `POST /api/tickets/{id}/answer` | Answer a blocked ticket with `{"answer": "...", "run": true}` |
 | `GET /api/jobs` | The scheduler's jobs, with settings, last result and history |
 | `PATCH /api/jobs/{name}` | Switch a job on or off, change its interval, or ask it to run now |
 | `GET /api/activity` | Runner status, runs and reviews in flight, jobs and recent events |
@@ -107,5 +109,9 @@ Every change to a ticket's fields is recorded in its history, except reordering.
 `GET /api/stats` returns `total`, `open`, `by_status`, `avg_completion_seconds` and `median_completion_seconds`, then `by_creator`, `by_assignee`, `by_project` and `by_priority`. Each breakdown row has `name`, `tickets`, `open`, `done`, `cancelled`, `avg_completion_seconds` and `median_completion_seconds`, and rows are sorted by ticket count. A `name` of `null` collects tickets with no creator, assignee or project. Completion time runs from `created_at` to `completed_at` for done tickets; it is `null` when nothing has completed, and tickets with an unreadable or negative duration are left out of the time figures. Tickets moved to Done before completion tracking was added use their last-updated time as `completed_at`. The UI shows this under the Stats switch in the header (`#stats`).
 
 The **Debug** tab (`#debug`) uses the `/api/debug` endpoints. They're read-only: they only run SELECTs, on a read connection with SQLite's `query_only` switched on, table and column names come from the database itself rather than the request, unknown tables are refused with 404, and the filter is a bound `LIKE` parameter. The one POST rebuilds the wiki's in-memory search index, which is a keyword index (SQLite FTS5, ranked by bm25), not a vector store; it changes nothing on the board.
+
+`GET /api/inbox` returns `items`, each with `kind`, `key`, `ticket_id`, `title`, `project`, `text`, `since` and `can_run`. The kinds are `question` (a blocked ticket that isn't only waiting on another ticket), `review` (a reviewed branch with nothing decided), `failed` (a Follow-up ticket whose latest run failed), `ci` (an open ticket the CI watch filed) and `stale` (a Follow-up ticket unchanged for `KANBOT_STALE_DAYS`, default 14, `0` off). Keep a stale ticket by adding a note, or cancel it.
+
+Answering adds the answer as a note from `user` and returns the ticket to Follow-up, unassigned. With `"run": true` it also queues a run; if Kanbot ran the ticket before, that run resumes the same Claude Code session, so the agent keeps what it had worked out.
 
 API errors return a 4xx or 5xx status with `{"error": "message"}`.

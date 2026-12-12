@@ -31,6 +31,12 @@ Looks at in-progress tickets that have no agent run queued or going:
 
 Blocked tickets are left alone, even ones `kanbot-runner` holds: an agent blocked them on purpose, and they're waiting on you. The check-ins already ask about them. Done and cancelled tickets are never touched. Tickets in review are not in progress, so they're never touched either.
 
+### ci (every 10 minutes)
+
+For each linked project that's on GitHub and has `.github/workflows/`, reads the latest finished run of each workflow on the base branch with `gh run list`. A failing workflow gets one high-priority ticket in the project, with a link to the run and the end of its log in a note, and it appears in [Needs you](../README.md#what-it-does). When the workflow passes again, a ticket nobody has started is cancelled. Each failed run is ticketed once.
+
+It needs `gh`, signed in with read access to the repository's Actions. A project the token doesn't cover is named in the job's message and skipped. It spends no Claude usage itself, but in a project with **Auto pickup**, the ticket it files is picked up like any other.
+
 ### pickup (every 5 minutes)
 
 Queues agent runs for ready tickets, the ones in Follow-up with nothing left to wait for, but only in projects that opted in with **Auto pickup** in the **Projects** tab (`"auto_pickup": true`). It's off by default. Tickets are taken in board order. Pickup skips ideas, tickets that already have a run, and tickets assigned to anyone but `kanbot-runner`, and it adds a note to each ticket it queues.

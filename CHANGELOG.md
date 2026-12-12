@@ -11,6 +11,9 @@ All notable changes to Kanbot. The format follows [Keep a Changelog](https://kee
 
 ### Added
 
+- **Needs you** tab, `GET /api/inbox` and `POST /api/tickets/{id}/answer`: blocked tickets, reviews, failed runs and failing CI in one place. Answering a question can resume the agent's session (migration 0006). Follow-up tickets unchanged for `KANBOT_STALE_DAYS` (14) ask whether they're still needed.
+- Desktop notifications from `kanbot-runner` for new Needs you items (`KANBOT_NOTIFY=0` turns them off).
+- `ci` job: files a ticket when a GitHub Actions workflow fails on a linked project's base branch.
 - Retro: a run that finishes with commits is resumed with `/retro`, which records lessons in the repository's `learnings/` folder for later agents, and suggests other improvements in a note on the ticket. The wiki shows `learnings/` pages. `KANBOT_RETRO=0` turns it off. See [docs/runner.md](docs/runner.md#retro).
 - Projects: link project tags to local git repositories, in a new **Projects** tab and `/api/projects/{name}`.
 - Agent runs: **Run with agent** on a ticket queues a run, and the new `kanbot-runner` service starts Claude Code on it in a git worktree on a local branch, `kanbot/<ticket>`, then records the commits and summary. See [docs/runner.md](docs/runner.md).

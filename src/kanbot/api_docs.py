@@ -116,7 +116,7 @@ API_DOCS = {
         "GET /api/events": "Server-sent events: an event named change, with data "
         '{"kinds": ["tickets"]}, ["agents"] or ["activity"] (scheduled jobs), after each '
         "change to the board. Refetch what changed; the stream sends no ticket data.",
-        "GET /api/jobs": "List the scheduler's recurring jobs (checkins, audit, pickup) with "
+        "GET /api/jobs": "List the scheduler's recurring jobs (checkins, audit, ci, pickup) with "
         "enabled, interval_minutes, last_run_at, last_status (ok or error), last_message, "
         "next_run_at, due, run_requested and their last few runs as history. "
         "kanbot-runner runs the due ones.",

@@ -25,6 +25,12 @@ JOBS = {
         " Follow-up, and flag in-progress tickets whose agent session has ended.",
         "interval_minutes": 30,
     },
+    "ci": {
+        "description": "File a ticket when a GitHub Actions workflow fails on a linked"
+        " project's base branch, and cancel it if nobody started before it passed again."
+        " Needs gh, signed in.",
+        "interval_minutes": 10,
+    },
     "pickup": {
         "description": "Queue agent runs for ready Follow-up tickets in projects with auto"
         " pickup on, as far as the agent limits allow.",

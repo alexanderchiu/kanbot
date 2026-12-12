@@ -7,6 +7,7 @@ went. The jobs work only through the board's HTTP API, like the rest of the runn
 - checkins: asks the board to add check-in questions to quiet tickets (checkins.py).
 - audit: returns kanbot-runner's in-progress tickets that have no run to Follow-up, and
   flags, once, in-progress tickets whose agent session has ended or gone stale.
+- ci: files a ticket for a GitHub Actions workflow that fails on a linked project (ci.py).
 - pickup: queues runs for ready Follow-up tickets in projects that opted in with
   auto_pickup, no more than the runner's and the project's limits leave room for.
 """
@@ -16,6 +17,7 @@ from datetime import UTC, datetime
 from urllib.parse import quote
 
 from kanbot.agents import STALE_AFTER_SECONDS
+from kanbot.ci import CiWatch
 
 NAME = "kanbot-runner"
 AUDIT_PREFIX = "Audit:"
@@ -137,6 +139,9 @@ class Scheduler:
         if flagged:
             parts.append(f"Flagged {numbers(flagged)}: their agent session ended.")
         return len(returned) + len(flagged), " ".join(parts) or "Nothing to fix."
+
+    def job_ci(self, job):
+        return CiWatch(self.board).check(self.runner.projects())
 
     def job_pickup(self, job):
         from kanbot.runner import BoardError

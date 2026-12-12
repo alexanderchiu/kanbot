@@ -26,6 +26,12 @@ It can only read, edit `learnings/` and `CLAUDE.md`, and commit. It gets 10 minu
 
 `/retro` is a skill from [mattpocock/skills](https://github.com/mattpocock/skills) (MIT). Copy `skills/engineering/retro` and `skills/productivity/writing-for-agents`, which it uses, to `~/.claude/skills/`. Without them, or to save the extra agent turn, set `KANBOT_RETRO=0`.
 
+## Questions and notifications
+
+An agent that needs you blocks its ticket with a note. The **Needs you** tab shows the question: **Answer and run** resumes that agent's session with your answer, on the same branch.
+
+The runner sends a desktop notification, with `notify-send`, for each new item in Needs you: a question, a review waiting, a failed run or failing CI. Several at once, and old tickets, are summed up in one. `KANBOT_NOTIFY=0` turns them off.
+
 ## Reviews
 
 Each branch is reviewed by a fresh Claude Code session that sees only the ticket's title and description, not the first agent's notes or summary, so it judges the change against what was asked. It reads the diff and any files it needs, can't change anything, and rates the change:
@@ -60,6 +66,7 @@ To join in, copy the command under the transcript, `cd <worktree> && claude --re
 - A project's **Agents at once** setting (default 1): agents on that project at once. 0 pauses it.
 - `KANBOT_RUN_TIMEOUT_MINUTES` (default 60): runs are stopped after this long.
 - `KANBOT_RETRO` (default 1): 0 skips the [retro](#retro).
+- `KANBOT_NOTIFY` (default 1): 0 sends no [notifications](#questions-and-notifications).
 
 Set them in `~/.config/kanbot.env` and run `./install.sh`.
 

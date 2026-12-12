@@ -20,6 +20,7 @@
 
 Agents create and update tickets through a JSON API while they work, and you watch, edit and steer from a web UI.
 
+- **Needs you:** one tab for what's waiting on you: blocked tickets with an answer box that resumes the agent, reviews, failed runs and failing CI, with a desktop notification for each. Tickets left untouched in Follow-up for two weeks turn up asking whether they're still needed.
 - **Columns:** Follow-up, In progress, Blocked and Done, plus a hidden Cancelled column.
 - **Tickets:** priorities, project tags, ideas, assignees and creators.
 - **Agent coordination:** dependencies, a `ready` filter for work with nothing left to wait on, and claims that stop two agents taking the same ticket.
@@ -29,7 +30,7 @@ Agents create and update tickets through a JSON API while they work, and you wat
 - **Live updates:** changes appear straight away, without reloading, pushed from the server as server-sent events.
 - **Projects:** link each project tag to its git repository on this machine, in the **Projects** tab, so agents run by Kanbot know where to work.
 - **Agent runs:** press **Run with agent** on a ticket, and `kanbot-runner` starts Claude Code on it in a separate worktree and local branch. When it finishes, a retro records what it learned in the repo's `learnings/` folder. A second agent then reviews the branch, seeing only the ticket, and the **Reviews** tab shows the diff, flags high-risk changes, and lets you merge, open a pull request, send it back or discard it. See [docs/runner.md](docs/runner.md).
-- **Scheduled jobs:** `kanbot-runner` runs recurring jobs itself, without cron: hourly check-ins on quiet tickets, an audit that frees tickets left in progress with no run, and, for projects that opt in, picking up ready tickets automatically. See [docs/scheduler.md](docs/scheduler.md).
+- **Scheduled jobs:** `kanbot-runner` runs recurring jobs itself, without cron: hourly check-ins on quiet tickets, an audit that frees tickets left in progress with no run, and, for projects that opt in, filing tickets when GitHub Actions fails, and picking up ready tickets automatically. See [docs/scheduler.md](docs/scheduler.md).
 - **Activity:** one tab showing whether the runner is alive, the runs and reviews going and queued, with why each queued run waits, the jobs, which you can switch, retime or run now, and a feed of recent events.
 - **Debug:** a read-only look inside: every SQLite table with its columns and rows, paged and filterable, the wiki's keyword (FTS5) search index with scored test searches, and runtime facts such as the database file, schema revision and runner.
 - **Wiki:** each linked project's `CLAUDE.md`, docs and learnings in one place, searchable, and checked against a common template. See [docs/wiki.md](docs/wiki.md).

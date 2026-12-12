@@ -38,7 +38,7 @@ class SchedulerBase(RunnerBase):
 class JobsApiTest(SchedulerBase):
     def test_board_creates_the_jobs_not_yet_due(self):
         jobs = self.call("GET", "/api/jobs")[1]
-        self.assertEqual([j["name"] for j in jobs], ["checkins", "audit", "pickup"])
+        self.assertEqual([j["name"] for j in jobs], ["checkins", "audit", "ci", "pickup"])
         for job in jobs:
             self.assertTrue(job["enabled"])
             self.assertFalse(job["due"])
@@ -302,7 +302,7 @@ class ActivityTest(SchedulerBase):
         feed = self.call("GET", "/api/activity")[1]["feed"]
         jobs = [e["text"] for e in feed if e["kind"] == "job"]
         self.assertEqual(jobs, ["Job audit: Did"])
-        self.assertEqual(len(self.call("GET", "/api/activity")[1]["jobs"]), 3)
+        self.assertEqual(len(self.call("GET", "/api/activity")[1]["jobs"]), 4)
 
     def test_heartbeat_is_checked(self):
         self.assertEqual(self.call("POST", "/api/runner/heartbeat", {"pid": "x"})[0], 400)
