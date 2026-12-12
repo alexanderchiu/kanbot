@@ -43,6 +43,7 @@ class WikiTest(SqliteBackend, unittest.TestCase):
                 "CLAUDE.md": "# Atlas\n\n## Purpose\n\nMaps.\n\n## Run and test\n\nuv run pytest\n",
                 "README.md": "# Atlas readme\n\nThe tile server uses quadkeys.\n",
                 "docs/setup.md": "# Setup\n\nInstall the projection library first.\n",
+                "learnings/testing.md": "# Testing\n\n- Seed the grid first.\n",
                 "secret.txt": "not a page",
             },
         )
@@ -64,7 +65,8 @@ class WikiTest(SqliteBackend, unittest.TestCase):
         wiki = {entry["project"]: entry for entry in self.call("GET", "/api/wiki")[1]}
         atlas = wiki["atlas"]
         self.assertEqual(
-            [p["path"] for p in atlas["pages"]], ["CLAUDE.md", "README.md", "docs/setup.md"]
+            [p["path"] for p in atlas["pages"]],
+            ["CLAUDE.md", "README.md", "docs/setup.md", "learnings/testing.md"],
         )
         self.assertEqual(atlas["pages"][0]["title"], "Atlas")
         self.assertTrue(atlas["has_claude_md"])

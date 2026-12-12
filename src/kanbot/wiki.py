@@ -57,8 +57,10 @@ def page_paths(repo):
     """The wiki pages in a repository, as paths relative to it."""
     repo = Path(repo)
     paths = [name for name in ("CLAUDE.md", "README.md") if (repo / name).is_file()]
-    docs = repo / "docs"
-    if docs.is_dir():
+    for folder in ("docs", "learnings"):
+        docs = repo / folder
+        if not docs.is_dir():
+            continue
         found = sorted(p for p in docs.rglob("*.md") if p.is_file() and not p.is_symlink())
         paths += [str(p.relative_to(repo)) for p in found]
     return paths[:PAGES_PER_PROJECT]
