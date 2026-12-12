@@ -20,12 +20,14 @@
 <link rel="stylesheet" href="/static/css/wiki.css">
 <link rel="stylesheet" href="/static/css/activity.css">
 <link rel="stylesheet" href="/static/css/debug.css">
+<link rel="stylesheet" href="/static/css/inbox.css">
 </head>
 <body>
 <header>
   <h1><svg class="logo" width="32" height="32" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#ffd60a"/><rect x="7" y="8" width="4.5" height="16" rx="1" fill="#000"/><rect x="13.75" y="8" width="4.5" height="10" rx="1" fill="#000"/><rect x="20.5" y="8" width="4.5" height="13" rx="1" fill="#000"/></svg>Kanbot</h1>
   <nav class="view-switch" aria-label="View">
     <a href="#board" id="view-board" aria-current="page">Board</a>
+    <a href="#inbox" id="view-inbox">Needs you<span class="badge" id="inbox-badge" aria-hidden="true" hidden></span></a>
     <a href="#stats" id="view-stats">Stats</a>
     <a href="#agents" id="view-agents">Agents<span class="badge" id="agents-badge" aria-hidden="true" hidden></span></a>
     <a href="#reviews" id="view-reviews">Reviews<span class="badge" id="reviews-badge" aria-hidden="true" hidden></span></a>
@@ -52,6 +54,7 @@
 </div>
 <div id="banner" role="alert" hidden>Can't reach the Kanbot server. Retrying…</div>
 <main id="board"></main>
+<main id="inbox-view" hidden aria-label="Needs you"></main>
 <main id="stats-view" hidden aria-label="Statistics"></main>
 <main id="agents-view" hidden aria-label="Agents"></main>
 <main id="projects-view" hidden aria-label="Projects"></main>

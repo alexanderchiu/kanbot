@@ -1,0 +1,24 @@
+/* Needs you view */
+body[data-view="inbox"] header .search,
+body[data-view="inbox"] header .toggle,
+body[data-view="inbox"] header #filter { display: none; }
+#inbox-view { display: block; flex: 1; min-height: 0; padding: 4px 20px 24px; overflow-y: auto; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+.inbox-body { max-width: 860px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; }
+.inbox-heading { margin: 8px 0 0; font-size: 14px; }
+.inbox-empty { margin: 0; padding: 24px 0; color: var(--text-3); text-align: center; }
+.inbox-item { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--line-strong); border-radius: var(--radius); }
+/* A question is what an agent is waiting on: hi-vis, framed in ink. */
+.inbox-item[data-kind="question"] { border: 2px solid var(--text); border-left: 6px solid var(--hivis); }
+.inbox-item[data-kind="failed"], .inbox-item[data-kind="ci"] { border-left-color: var(--danger); }
+.inbox-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.inbox-kind { font-weight: 800; font-stretch: 62%; font-size: 18px; line-height: 1; }
+.inbox-title { min-width: 0; padding: 0; border: 0; background: none; font-weight: 700; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.inbox-title:hover { text-decoration: underline; }
+.inbox-meta { color: var(--text-3); font-size: 12px; }
+.inbox-text { margin: 8px 0 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow-y: auto; }
+.inbox-answer textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); resize: vertical; }
+.inbox-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.inbox-actions a.button { text-decoration: none; }
+@media (max-width: 800px) {
+  #inbox-view { padding: 4px 8px 24px; overflow-y: visible; }
+}
