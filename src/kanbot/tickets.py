@@ -106,7 +106,7 @@ def place(conn, ticket_id, status, priority, position=None):
 
 
 def ticket_json(row):
-    return {**dict(row), "idea": bool(row["idea"])}
+    return {**dict(row), "idea": bool(row["idea"]), "web_access": bool(row["web_access"])}
 
 
 # Dependency rows with the status of the ticket depended on, for attach_dependencies.

@@ -32,6 +32,12 @@ An agent that needs you, including when it can't tell what a ticket is asking fo
 
 The runner sends a desktop notification, with `notify-send`, for each new item in Needs you: a question, a review waiting, a failed run or failing CI. Several at once, and old tickets, are summed up in one. `KANBOT_NOTIFY=0` turns them off.
 
+## Web access
+
+Agents have no web access unless you give it to a ticket. One that needs it blocks the ticket with a note starting `Needs web access:`, saying what it would look up. In **Needs you**, choose **Allow web access** or **Carry on without it**. Allowing gives that ticket's runs `WebSearch` and `WebFetch`, and no other ticket, review or retro.
+
+This controls Claude's web tools, not the network. The commands an agent may run, including the board's `curl` calls and your project's **Allowed tools**, aren't sandboxed, so treat it as a permission the agent is asked to respect rather than a barrier.
+
 ## Reviews
 
 Each branch is reviewed by a fresh Claude Code session that sees only the ticket's title and description, not the first agent's notes or summary, so it judges the change against what was asked. It reads the diff and any files it needs, can't change anything, and rates the change:

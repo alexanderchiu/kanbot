@@ -46,6 +46,8 @@ tickets = sa.Table(
     sa.Column("created_at", sa.Text, nullable=False),
     sa.Column("updated_at", sa.Text, nullable=False),
     sa.Column("completed_at", sa.Text),
+    # The user let this ticket's agents use the web. Only answering it can set this.
+    sa.Column("web_access", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.CheckConstraint(one_of("status", STATUSES), name="tickets_status"),
     sa.CheckConstraint(one_of("priority", PRIORITIES), name="tickets_priority"),
     # Never reuse the IDs of deleted tickets.

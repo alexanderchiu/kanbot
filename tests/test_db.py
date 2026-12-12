@@ -256,6 +256,7 @@ class MigrationTest(unittest.TestCase):
                         "created_at": "then",
                         "updated_at": "later",
                         "completed_at": None,
+                        "web_access": False,
                     },
                 )
                 self.assertEqual(call("POST", base, {"title": "new"})["id"], 3)

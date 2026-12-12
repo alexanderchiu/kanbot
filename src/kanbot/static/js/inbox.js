@@ -48,9 +48,10 @@ async function run(item) {
   await done(`#${item.ticket_id} queued for an agent`);
 }
 
-async function send(item, text, andRun) {
-  if (!text.trim()) return showToast("Type an answer first");
-  await api("POST", `/api/tickets/${item.ticket_id}/answer`, { answer: text, run: andRun });
+// web is true or false to allow or refuse the web, when the agent asked for it.
+async function send(item, text, andRun, web) {
+  if (web === undefined && !text.trim()) return showToast("Type an answer first");
+  await api("POST", `/api/tickets/${item.ticket_id}/answer`, { answer: text, run: andRun, web });
   drafts.delete(item.key);
   await done(andRun ? `#${item.ticket_id} answered and queued` : `#${item.ticket_id} answered`);
 }
@@ -65,8 +66,16 @@ function answerForm(item) {
   box.dataset.key = item.key;
   box.addEventListener("input", () => drafts.set(item.key, box.value));
   const actions = el("div", "inbox-actions");
-  if (item.can_run) actions.append(button("Answer and run", "primary", () => send(item, box.value, true)));
-  actions.append(button(item.can_run ? "Answer only" : "Answer", item.can_run ? "quiet" : "primary", () => send(item, box.value, false)));
+  if (item.wants_web) {
+    box.placeholder = "Anything to add (optional)";
+    actions.append(
+      button("Allow web access", "primary", () => send(item, box.value, item.can_run, true)),
+      button("Carry on without it", "quiet", () => send(item, box.value, item.can_run, false)),
+    );
+  } else {
+    if (item.can_run) actions.append(button("Answer and run", "primary", () => send(item, box.value, true)));
+    actions.append(button(item.can_run ? "Answer only" : "Answer", item.can_run ? "quiet" : "primary", () => send(item, box.value, false)));
+  }
   form.append(box, actions);
   return form;
 }
@@ -127,7 +136,7 @@ function card(item) {
   });
   const since = item.kind === "stale" ? `untouched since ${timestamp(item.since)}` : timestamp(item.since);
   head.append(
-    el("span", "inbox-kind", KINDS[item.kind] ?? item.kind),
+    el("span", "inbox-kind", item.wants_web ? "Web access?" : KINDS[item.kind] ?? item.kind),
     title,
     el("span", "inbox-meta", [item.project, since].filter(Boolean).join(" · ")),
   );

@@ -114,4 +114,6 @@ The **Debug** tab (`#debug`) uses the `/api/debug` endpoints. They're read-only:
 
 Answering adds the answer as a note from `user` and returns the ticket to Follow-up, unassigned. With `"run": true` it also queues a run; if Kanbot ran the ticket before, that run resumes the same Claude Code session, so the agent keeps what it had worked out.
 
+`"web": true` lets the ticket's agents use `WebSearch` and `WebFetch`, and `false` refuses; either makes `answer` optional. A ticket's `web_access` shows the choice, and only this endpoint sets it.
+
 API errors return a 4xx or 5xx status with `{"error": "message"}`.

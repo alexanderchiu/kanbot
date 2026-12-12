@@ -30,13 +30,17 @@ from kanbot.tickets import (
 )
 
 CI_AUTHOR = "kanbot-ci"
+# How an agent's note starts when it needs the web, and what's recorded for a bare choice.
+WEB_REQUEST = "Needs web access"
+WEB_ALLOWED = "Web access allowed for this ticket."
+WEB_REFUSED = "No web access: carry on without it, and say what you couldn't check."
 STALE_DAYS = 14
 ANSWERED_BY = "user"
 TEXT_LIMIT = 2000
 ACTIVE_RUN = "EXISTS (SELECT 1 FROM runs a WHERE a.ticket_id = t.id AND a.status IN ('queued',"
 ACTIVE_RUN += " 'running', 'stopping'))"
 # Notes that report on work rather than ask for anything.
-REPORTS = ("Run ", "Retro:", "Audit:", "Queued run ", "Took the ticket over", "Merged ")
+REPORTS = ("Run ", "Retro:", "Review", "Audit:", "Queued run ", "Took the ticket over", "Merged ")
 
 COLUMNS = (
     "t.id AS ticket_id, t.title, t.project, t.updated_at,"
@@ -97,10 +101,10 @@ def stale_days():
 
 
 def question_note(notes):
-    """The note that says what's needed: the latest "Blocked:" one, else the latest that
-    isn't a check-in or a progress report."""
+    """The note that says what's needed: the latest "Blocked:" or web request, else the
+    latest that isn't a check-in or a progress report."""
     asking = [n for n in notes if n["author"] != CHECKINS and not n["body"].startswith(REPORTS)]
-    marked = [n for n in asking if n["body"].startswith("Blocked")]
+    marked = [n for n in asking if n["body"].startswith(("Blocked", WEB_REQUEST))]
     return (marked or asking or [None])[-1]
 
 
@@ -141,6 +145,7 @@ def inbox(db):
             row["updated_at"],
         )
         entry["asked_by"] = note["author"] if note else None
+        entry["wants_web"] = entry["text"].removeprefix("Blocked: ").startswith(WEB_REQUEST)
         questions.append(entry)
     groups = [
         questions,
@@ -175,12 +180,18 @@ def inbox(db):
 
 
 def answer(db, ticket_id, body):
-    """{"answer": "...", "run": true} on a blocked ticket."""
+    """{"answer": "...", "run": true} on a blocked ticket. "web": true or false also
+    allows or refuses the web for the ticket's agents; then the answer is optional."""
     if not isinstance(body, dict):
         raise ApiError(400, "Request body must be a JSON object.")
-    if unknown := set(body) - {"answer", "run"}:
+    if unknown := set(body) - {"answer", "run", "web"}:
         raise ApiError(400, f"Unknown fields: {', '.join(sorted(unknown))}.")
-    text, run = body.get("answer"), body.get("run", False)
+    text, run, web = body.get("answer"), body.get("run", False), body.get("web")
+    if web is not None and not isinstance(web, bool):
+        raise ApiError(400, "web must be true or false.")
+    if web is not None:
+        choice = WEB_ALLOWED if web else WEB_REFUSED
+        text = f"{choice} {text.strip()}" if isinstance(text, str) and text.strip() else choice
     if not isinstance(text, str) or not text.strip():
         raise ApiError(400, "answer must be a non-empty string.")
     if not isinstance(run, bool):
@@ -196,6 +207,14 @@ def answer(db, ticket_id, body):
             " WHERE id = :id",
             {"stamp": stamp, "id": ticket_id},
         )
+        if web is not None and web != ticket["web_access"]:
+            conn.execute(
+                "UPDATE tickets SET web_access = :web WHERE id = :id",
+                {"web": web, "id": ticket_id},
+            )
+            record_history(
+                conn, ticket_id, ANSWERED_BY, "web_access", ticket["web_access"], web, stamp
+            )
         place(conn, ticket_id, "follow_up", ticket["priority"], None)
         record_history(conn, ticket_id, ANSWERED_BY, "status", "blocked", "follow_up", stamp)
         if ticket["assignee"]:
