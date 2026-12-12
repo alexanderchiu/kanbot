@@ -292,9 +292,10 @@ class ActivityTest(SchedulerBase):
         self.wait_for_exit()
         self.runner.tick()
         feed = self.call("GET", "/api/activity")[1]["feed"]
-        self.assertEqual(feed[0]["event"], "stopped")
-        self.assertIn("Run 1 stopped", feed[0]["text"])
-        self.assertEqual(feed[0]["ticket_title"], "first")
+        # Not necessarily first: the same pass starts the next run, maybe a second later.
+        stopped = next(e for e in feed if e["event"] == "stopped")
+        self.assertIn("Run 1 stopped", stopped["text"])
+        self.assertEqual(stopped["ticket_title"], "first")
         # Job runs that did nothing stay out of the feed; ones that acted show.
         self.call("POST", "/api/jobs/audit/runs", {"status": "ok", "message": "Nothing."})
         self.call("POST", "/api/jobs/audit/runs", {"status": "ok", "message": "Did", "count": 1})
