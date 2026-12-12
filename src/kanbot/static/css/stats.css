@@ -1,5 +1,5 @@
 /* Stats view */
-/* One joined strip; the current view is filled with ink, like the selected day in the workout tracker. */
+/* One joined strip; the current view is filled with ink. */
 .view-switch { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); overflow: hidden; }
 .view-switch a { display: flex; align-items: center; height: 30px; padding: 0 12px; border-left: 1px solid var(--line-strong); color: var(--text-3); font-weight: 600; text-decoration: none; }
 .view-switch a:first-child { border-left: 0; }
