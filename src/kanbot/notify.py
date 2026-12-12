@@ -17,6 +17,7 @@ HEADINGS = {
     "review": "Review waiting",
     "failed": "Run failed",
     "ci": "CI failing",
+    "unclear": "Needs a project",
 }
 
 

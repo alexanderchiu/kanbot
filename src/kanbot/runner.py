@@ -233,7 +233,11 @@ You are in a git worktree of the {project["name"]} repository, on the local bran
 {run["branch"]}, which starts from {project["base_branch"]}. Follow the repository's
 CLAUDE.md. If there's a learnings/ folder, read the files in it that match your task.
 {conflict_rules(project["base_branch"], conflicts)}
-- Do the work the ticket describes, with tests where the project has them.
+- Do the work the ticket describes, with tests where the project has them. If the
+  description lacks the why, what or how, work them out from the repository and set it,
+  as three lines starting "Why:", "What:" and "How:":
+  curl -s -X PATCH {api} -d '{{"description": "Why: ...", "actor": "{NAME}"}}'
+  If it's unclear what's wanted, don't guess: block the ticket with your question, as below.
 {command_rules(project)}
 - Commit your changes on this branch in small, clear commits. Never push, merge, rebase
   onto another branch, or switch branches. A reviewer reads the branch afterwards.

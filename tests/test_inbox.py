@@ -81,6 +81,14 @@ class InboxTest(RunnerBase):
         ticket = self.get_ticket(unlinked)
         self.assertEqual((ticket["status"], len(ticket["notes"])), ("blocked", 1))
 
+    def test_a_ticket_with_no_project_asks_which_one(self):
+        ticket_id = self.ticket("somewhere", project=None)
+        self.call("POST", "/api/tickets", {"title": "just an idea", "idea": True})
+        [item] = self.items("unclear")
+        self.assertEqual((item["ticket_id"], item["can_run"]), (ticket_id, False))
+        self.call("PATCH", f"/api/tickets/{ticket_id}", {"project": "atlas"})
+        self.assertEqual(self.items("unclear"), [])
+
     def test_old_follow_up_tickets_ask_whether_theyre_needed(self):
         old, fresh = self.ticket("old"), self.ticket("fresh")
         self.sql(

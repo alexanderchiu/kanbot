@@ -6,6 +6,7 @@ GET /api/inbox derives its items from the board, so there's nothing to keep in s
 - review: an agent's branch that has been reviewed and not yet decided;
 - failed: the latest run of a Follow-up ticket failed;
 - ci: an open ticket that the CI watch filed;
+- unclear: a Follow-up ticket with no project, so no agent knows where to work;
 - stale: a ticket left in Follow-up, unchanged, for KANBOT_STALE_DAYS (default 14, 0 off).
   "Do we really need this?" A note keeps it for another round; cancelling drops it.
 
@@ -75,6 +76,11 @@ CI = f"""
 """
 
 
+UNCLEAR = f"""
+    SELECT {COLUMNS}, t.created_at AS since FROM tickets t
+    WHERE t.status = 'follow_up' AND NOT t.idea AND COALESCE(t.project, '') = ''
+"""
+
 STALE = f"""
     SELECT {COLUMNS}, t.idea FROM tickets t
     WHERE t.status = 'follow_up' AND t.updated_at < :cutoff AND NOT EXISTS (
@@ -122,6 +128,7 @@ def inbox(db):
         reviews = conn.execute(REVIEWS).all()
         failed = conn.execute(FAILED).all()
         ci = conn.execute(CI, {"ci": CI_AUTHOR}).all()
+        unclear = conn.execute(UNCLEAR).all()
         stale = conn.execute(STALE, {"cutoff": stamp_before(days * 24 * 60)}).all() if days else []
     questions = []
     for row in blocked:
@@ -144,6 +151,10 @@ def inbox(db):
         ],
         [item("failed", r["run_id"], r, r["error"], r["since"]) for r in failed],
         [item("ci", r["ticket_id"], r, r["description"], r["since"]) for r in ci],
+        [
+            item("unclear", r["ticket_id"], r, "Which project is this for?", r["since"])
+            for r in unclear
+        ],
     ]
     listed = {i["ticket_id"] for group in groups for i in group}
     groups.append(

@@ -18,6 +18,7 @@ body[data-view="inbox"] header #filter { display: none; }
 .inbox-text { margin: 8px 0 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow-y: auto; }
 .inbox-answer textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); resize: vertical; }
 .inbox-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.inbox-item[data-kind="unclear"] { border-left-color: var(--hivis); }
 .inbox-actions a.button { text-decoration: none; }
 @media (max-width: 800px) {
   #inbox-view { padding: 4px 8px 24px; overflow-y: visible; }

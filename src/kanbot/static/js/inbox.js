@@ -12,12 +12,14 @@ const view = $("inbox-view");
 let active = false;
 let shown = null; // The payload on screen, so an unchanged one isn't redrawn mid-typing.
 const drafts = new Map(); // Answers being typed, by item key.
+let projects = []; // Project tags to choose from.
 
 const KINDS = {
   question: "Question",
   review: "Review",
   failed: "Run failed",
   ci: "CI failing",
+  unclear: "Which project?",
   stale: "Still needed?",
 };
 
@@ -69,8 +71,27 @@ function answerForm(item) {
   return form;
 }
 
+// A ticket with no project: pick one, and add anything an agent would need to know.
+function projectForm(item) {
+  const form = el("div", "inbox-answer");
+  const select = el("select", "control");
+  select.setAttribute("aria-label", `Project for #${item.ticket_id}`);
+  select.append(new Option("Choose a project", ""), ...projects.map((name) => new Option(name, name)));
+  select.value = drafts.get(`${item.key}:project`) ?? "";
+  select.addEventListener("change", () => drafts.set(`${item.key}:project`, select.value));
+  const actions = el("div", "inbox-actions");
+  actions.append(select, button("Set project", "primary", async () => {
+    if (!select.value) return showToast("Choose a project first");
+    await api("PATCH", `/api/tickets/${item.ticket_id}`, { project: select.value, actor: "user" });
+    await done(`#${item.ticket_id} moved to ${select.value}`);
+  }));
+  form.append(actions);
+  return form;
+}
+
 function actionsFor(item) {
   if (item.kind === "question") return answerForm(item);
+  if (item.kind === "unclear") return projectForm(item);
   const actions = el("div", "inbox-actions");
   if (item.kind === "review") {
     const link = el("a", "button primary", "Open in Reviews");
@@ -111,7 +132,7 @@ function card(item) {
     el("span", "inbox-meta", [item.project, since].filter(Boolean).join(" · ")),
   );
   node.append(head);
-  if (item.text && item.kind !== "stale") {
+  if (item.text && !["stale", "unclear"].includes(item.kind)) {
     const text = el("p", "inbox-text");
     appendLinked(text, item.text);
     node.append(text);
@@ -153,7 +174,10 @@ async function refreshInbox(force = false) {
     badge.hidden = waiting === 0;
     badge.textContent = String(waiting);
     if (!active) return;
-    const payload = JSON.stringify(items);
+    if (items.some((i) => i.kind === "unclear")) {
+      projects = (await api("GET", "/api/projects")).map((p) => p.name);
+    }
+    const payload = JSON.stringify([items, projects]);
     if (!force && payload === shown) return;
     shown = payload;
     render(items);

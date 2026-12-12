@@ -70,8 +70,8 @@ API_DOCS = {
         "DELETE /api/projects/{name}": "Unlink a project. Its tickets keep their tag.",
         "GET /api/inbox": "What's waiting on the user, as items of {kind, key, ticket_id, title, "
         "project, text, since, can_run}. Kinds: question (a blocked ticket), review, failed (a "
-        "run), ci (a failed CI ticket) and stale (left in Follow-up for KANBOT_STALE_DAYS; keep "
-        "it with a note, or cancel it).",
+        "run), ci (a failed CI ticket), unclear (no project) and stale (left in "
+        "Follow-up for KANBOT_STALE_DAYS; keep it with a note, or cancel it).",
         "POST /api/tickets/{id}/answer": 'Answer a blocked ticket: {"answer": "...", "run": true}. '
         "The answer becomes a note and the ticket returns to Follow-up; with run, an agent is "
         "queued, carrying on the session that asked if Kanbot ran it.",

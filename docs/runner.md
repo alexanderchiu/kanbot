@@ -28,7 +28,7 @@ It can only read, edit `learnings/` and `CLAUDE.md`, and commit. It gets 10 minu
 
 ## Questions and notifications
 
-An agent that needs you blocks its ticket with a note. The **Needs you** tab shows the question: **Answer and run** resumes that agent's session with your answer, on the same branch.
+An agent that needs you, including when it can't tell what a ticket is asking for, blocks its ticket with a note. It fills in a missing why, what and how itself. A ticket with no project can't be started, so **Needs you** asks which one it is. The **Needs you** tab shows the question: **Answer and run** resumes that agent's session with your answer, on the same branch.
 
 The runner sends a desktop notification, with `notify-send`, for each new item in Needs you: a question, a review waiting, a failed run or failing CI. Several at once, and old tickets, are summed up in one. `KANBOT_NOTIFY=0` turns them off.
 
