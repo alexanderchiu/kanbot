@@ -246,7 +246,13 @@ CLAUDE.md. If there's a learnings/ folder, read the files in it that match your 
 """
 
 
-def claude_command(claude, text, session_id, project, board_url, ticket_id):
+ANSWERED = (
+    "You're carrying on your earlier session on this ticket: the user has answered what you"
+    " asked. Their answer is the last note.\n\n"
+)
+
+
+def claude_command(claude, text, session_id, project, board_url, ticket_id, resume=False):
     # Exactly the two board calls the prompt tells the agent to make.
     api = f"{board_url}/api/tickets/{ticket_id}"
     report = [f"Bash(curl -s {api}/notes:*)", f"Bash(curl -s -X PATCH {api}:*)"]
@@ -255,7 +261,7 @@ def claude_command(claude, text, session_id, project, board_url, ticket_id):
         claude,
         "-p",
         text,
-        "--session-id",
+        "--resume" if resume else "--session-id",
         session_id,
         "--output-format",
         "stream-json",
@@ -551,18 +557,21 @@ class Runner:
             conflicts = None
             if reused:
                 conflicts = self.update_branch(ticket_id, worktree, branch, project["base_branch"])
-            session_id = str(uuid.uuid4())
+            resume = run.get("resume_session")
+            session_id = resume or str(uuid.uuid4())
             log_path = self.data_dir / "runs" / f"{run['id']}.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
             ticket = self.board.call("GET", f"/api/tickets/{ticket_id}")
             run = {**run, "branch": branch}
+            text = prompt(ticket, run, project, self.board.url, conflicts)
             command = claude_command(
                 self.claude,
-                prompt(ticket, run, project, self.board.url, conflicts),
+                ANSWERED + text if resume else text,
                 session_id,
                 project,
                 self.board.url,
                 ticket_id,
+                resume=bool(resume),
             )
             with open(log_path, "ab") as log:
                 child = subprocess.Popen(

@@ -68,6 +68,13 @@ API_DOCS = {
         "With auto_pickup, the scheduler's pickup job queues runs for the project's ready "
         "follow-up tickets by itself.",
         "DELETE /api/projects/{name}": "Unlink a project. Its tickets keep their tag.",
+        "GET /api/inbox": "What's waiting on the user, as items of {kind, key, ticket_id, title, "
+        "project, text, since, can_run}. Kinds: question (a blocked ticket), review, failed (a "
+        "run), ci (a failed CI ticket) and stale (left in Follow-up for KANBOT_STALE_DAYS; keep "
+        "it with a note, or cancel it).",
+        "POST /api/tickets/{id}/answer": 'Answer a blocked ticket: {"answer": "...", "run": true}. '
+        "The answer becomes a note and the ticket returns to Follow-up; with run, an agent is "
+        "queued, carrying on the session that asked if Kanbot ran it.",
         "POST /api/tickets/{id}/run": "Queue an agent run on a ticket whose project is linked. "
         "kanbot-runner picks it up and works on a local branch, kanbot/{id}.",
         "GET /api/runs": "List runs, newest first. Filter with status (comma-separated), "

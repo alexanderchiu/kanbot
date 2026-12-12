@@ -152,6 +152,8 @@ runs = sa.Table(
     sa.Column("started_at", sa.Text),
     sa.Column("ended_at", sa.Text),
     sa.Column("updated_at", sa.Text, nullable=False),
+    # The earlier session this run carries on, after an answer to a blocked ticket.
+    sa.Column("resume_session", sa.Text),
     sa.CheckConstraint(one_of("status", RUN_STATUSES), name="runs_status"),
     sa.Index("runs_ticket", "ticket_id"),
     sqlite_autoincrement=True,

@@ -313,6 +313,26 @@ def claim_ticket(db, ticket_id, body):
         return fetch_ticket(conn, ticket_id)
 
 
+def add_note_row(conn, ticket_id, author, text, stamp):
+    """Add a note within a transaction. A note counts as a change to the ticket."""
+    note = conn.execute(
+        "INSERT INTO notes (ticket_id, author, body, created_at)"
+        " VALUES (:ticket_id, :author, :body, :stamp)"
+        " RETURNING id, ticket_id, author, body, created_at",
+        {
+            "ticket_id": ticket_id,
+            "author": normalize_name(author) if author else None,
+            "body": text.strip(),
+            "stamp": stamp,
+        },
+    ).one()
+    conn.execute(
+        "UPDATE tickets SET updated_at = :stamp WHERE id = :id",
+        {"stamp": stamp, "id": ticket_id},
+    )
+    return dict(note)
+
+
 def add_note(db, ticket_id, body):
     if not isinstance(body, dict):
         raise ApiError(400, "Request body must be a JSON object.")
@@ -327,22 +347,7 @@ def add_note(db, ticket_id, body):
     stamp = now()
     with db.transaction() as conn:
         fetch_ticket(conn, ticket_id)
-        note = conn.execute(
-            "INSERT INTO notes (ticket_id, author, body, created_at)"
-            " VALUES (:ticket_id, :author, :body, :stamp)"
-            " RETURNING id, ticket_id, author, body, created_at",
-            {
-                "ticket_id": ticket_id,
-                "author": normalize_name(author) if author else None,
-                "body": text.strip(),
-                "stamp": stamp,
-            },
-        ).one()
-        conn.execute(
-            "UPDATE tickets SET updated_at = :stamp WHERE id = :id",
-            {"stamp": stamp, "id": ticket_id},
-        )
-        return dict(note)
+        return add_note_row(conn, ticket_id, author, text, stamp)
 
 
 def delete_ticket(db, ticket_id):

@@ -16,6 +16,7 @@ from kanbot.db import Database
 from kanbot.debug import list_tables, rebuild_index, runtime, search_debug, search_index, table_rows
 from kanbot.errors import ApiError
 from kanbot.events import Changes
+from kanbot.inbox import answer, inbox
 from kanbot.jobs import ensure_jobs, list_jobs, record_job_run, update_job
 from kanbot.projects import delete_project, get_project, list_projects, save_project
 from kanbot.reviews import (
@@ -43,6 +44,7 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 MAX_BODY = 1024 * 1024
 TICKET_PATH = re.compile(r"^/api/tickets/(\d{1,18})$")
 CLAIM_PATH = re.compile(r"^/api/tickets/(\d{1,18})/claim$")
+ANSWER_PATH = re.compile(r"^/api/tickets/(\d{1,18})/answer$")
 NOTES_PATH = re.compile(r"^/api/tickets/(\d{1,18})/notes$")
 AGENT_PATH = re.compile(r"^/api/agents/([\w.:-]{1,200})$")
 PROJECT_PATH = re.compile(r"^/api/projects/([^/]{1,200})$")
@@ -184,6 +186,10 @@ class Handler(BaseHTTPRequestHandler):
             # Every few seconds, and only the Activity tab cares, which polls for it.
             self.changed = None
             return self.send_json(200, record_heartbeat(db, self.read_body()))
+        if path == "/api/inbox" and method == "GET":
+            return self.send_json(200, inbox(db))
+        if (answered := ANSWER_PATH.match(path)) and method == "POST":
+            return self.send_json(200, answer(db, int(answered[1]), self.read_body()))
         if path == "/api/activity" and method == "GET":
             return self.send_json(200, activity(db))
         if path == "/api/jobs" and method == "GET":

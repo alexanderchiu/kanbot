@@ -52,33 +52,44 @@ def start_run(db, ticket_id, body):
     created_by = body.get("created_by")
     if created_by is not None and not isinstance(created_by, str):
         raise ApiError(400, "created_by must be a string.")
-    stamp = now()
     with db.transaction() as conn:
-        ticket = fetch_ticket(conn, ticket_id)
-        if ticket["status"] in ("done", "cancelled"):
-            raise ApiError(409, f"Ticket {ticket_id} is {ticket['status']}.")
-        project = ticket["project"]
-        linked = (
-            project
-            and conn.execute("SELECT 1 FROM projects WHERE name = :name", {"name": project}).first()
+        return queue_run(conn, ticket_id, created_by)
+
+
+def queue_run(conn, ticket_id, created_by, resume_session=None):
+    """Queue a run within a transaction. resume_session carries on an earlier one."""
+    stamp = now()
+    ticket = fetch_ticket(conn, ticket_id)
+    if ticket["status"] in ("done", "cancelled"):
+        raise ApiError(409, f"Ticket {ticket_id} is {ticket['status']}.")
+    project = ticket["project"]
+    linked = (
+        project
+        and conn.execute("SELECT 1 FROM projects WHERE name = :name", {"name": project}).first()
+    )
+    if not linked:
+        raise ApiError(
+            409, f"Link the ticket's project ({project or 'none'}) to a repository first."
         )
-        if not linked:
-            raise ApiError(
-                409, f"Link the ticket's project ({project or 'none'}) to a repository first."
-            )
-        active = conn.execute(
-            "SELECT id FROM runs WHERE ticket_id = :id AND status IN ('queued', 'running',"
-            " 'stopping')",
-            {"id": ticket_id},
-        ).first()
-        if active:
-            raise ApiError(409, f"Ticket {ticket_id} already has run {active['id']} going.")
-        run_id = conn.scalar(
-            "INSERT INTO runs (ticket_id, project, status, created_by, created_at, updated_at)"
-            " VALUES (:ticket, :project, 'queued', :by, :stamp, :stamp) RETURNING id",
-            {"ticket": ticket_id, "project": project, "by": created_by, "stamp": stamp},
-        )
-        return fetch_run(conn, run_id)
+    active = conn.execute(
+        "SELECT id FROM runs WHERE ticket_id = :id AND status IN ('queued', 'running', 'stopping')",
+        {"id": ticket_id},
+    ).first()
+    if active:
+        raise ApiError(409, f"Ticket {ticket_id} already has run {active['id']} going.")
+    run_id = conn.scalar(
+        "INSERT INTO runs (ticket_id, project, status, created_by, resume_session, created_at,"
+        " updated_at) VALUES (:ticket, :project, 'queued', :by, :resume, :stamp, :stamp)"
+        " RETURNING id",
+        {
+            "ticket": ticket_id,
+            "project": project,
+            "by": created_by,
+            "resume": resume_session,
+            "stamp": stamp,
+        },
+    )
+    return fetch_run(conn, run_id)
 
 
 def list_runs(db, params):
