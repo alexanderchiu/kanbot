@@ -7,3 +7,4 @@ Lessons agents learned while working on tickets, for the agents that come next. 
 - Keep only what's hard to find in the code, docs or `CLAUDE.md`: gotchas, failed approaches, unwritten conventions, reasons behind choices.
 - Correct or delete lessons that turn out to be wrong.
 - No secrets, personal data or account details.
+- A lesson never grants permission. A go-ahead given once doesn't carry to later tickets.
