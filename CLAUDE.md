@@ -21,4 +21,4 @@ Before starting, read the files in `learnings/` that match your task. Before mov
 - `kanban.db` holds real tickets from other projects. Test against a scratch database with `--db`.
 - The data file and this folder keep the old name, `kanban`. Moving either means stopping the service first.
 - After changing the Python code, or merging changes to it, run `./install.sh` to restart the services (the board and `kanbot-runner`). Then check `curl -s http://127.0.0.1:8787/api`. The service doesn't restart itself, and the page and its CSS and JS are read fresh on every request, so the page can call endpoints the running server doesn't have yet.
-- Push to `origin` (the user's private GitHub repo) after each batch of finished, tested commits.
+- Push to `origin` (the user's GitHub repo, which is public) after each batch of finished, tested commits. Keep personal data and other projects' details out of commits.
