@@ -10,7 +10,21 @@ Kanbot can start Claude Code on a ticket for you. Open a ticket whose project is
 4. when the session ends, records how many commits the branch has, Claude's closing summary and a note on the ticket;
 5. if the branch has commits, moves the ticket to **In review** and starts a review.
 
+Before step 4, a run that finished with commits gets a [retro](#retro).
+
 The agent commits on its branch. It never pushes, merges or switches branches. If it needs you, such as for a decision, a download or anything that costs money, it adds a note and sets the ticket to blocked. A run that fails or is stopped puts the ticket back in Follow-up and unassigns it. A second run on the same ticket carries on from the same branch. Before it starts, the runner merges the project's base branch into that branch (`git merge --no-edit`), so the agent works on top of the current base and the branch merges cleanly later. If that merge conflicts, it's left in progress, and the agent is told which files conflict and to resolve them, run the checks and commit the merge before anything else.
+
+## Retro
+
+The runner resumes the agent's session with `/retro`, so agents on later tickets can use what this one learned. The retro:
+
+- writes lessons to `learnings/`, one file per topic, and commits them on the run's branch, so they're reviewed and merged with the change. Run prompts tell agents to read the files that match their task;
+- adds a pointer to `learnings/` to the project's `CLAUDE.md` if it has none;
+- suggests other improvements, such as a missing check, in a **Retro** note on the ticket. It doesn't apply them.
+
+It can only read, edit `learnings/` and `CLAUDE.md`, and commit. It gets 10 minutes past the run's time limit; cutting it off doesn't fail the run. Runs that fail, are stopped, block the ticket or make no commits get none.
+
+`/retro` is a skill from [mattpocock/skills](https://github.com/mattpocock/skills) (MIT). Copy `skills/engineering/retro` and `skills/productivity/writing-for-agents`, which it uses, to `~/.claude/skills/`. Without them, or to save the extra agent turn, set `KANBOT_RETRO=0`.
 
 ## Reviews
 
@@ -45,6 +59,7 @@ To join in, copy the command under the transcript, `cd <worktree> && claude --re
 - `KANBOT_RUNNER_MAX` (default 2): agents running at once across all projects.
 - A project's **Agents at once** setting (default 1): agents on that project at once. 0 pauses it.
 - `KANBOT_RUN_TIMEOUT_MINUTES` (default 60): runs are stopped after this long.
+- `KANBOT_RETRO` (default 1): 0 skips the [retro](#retro).
 
 Set them in `~/.config/kanbot.env` and run `./install.sh`.
 

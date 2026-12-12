@@ -21,7 +21,7 @@ from kanbot.web import make_server
 FAKE_CLAUDE = f"""#!{sys.executable}
 import json, os, subprocess, sys, time
 args = sys.argv[1:]
-session = args[args.index("--session-id") + 1]
+session = args[args.index("--resume" if "--resume" in args else "--session-id") + 1]
 mode = os.environ.get("FAKE_MODE", "commit")
 print(json.dumps({{"type": "system", "session_id": session, "prompt": args[1]}}), flush=True)
 if args[1].startswith("Review a change"):
@@ -31,6 +31,18 @@ if args[1].startswith("Review a change"):
           "findings": [{{"severity": "low", "file": "work.txt", "issue": "Nit."}}]}}) + "\\n```"
     print(json.dumps({{"type": "result", "subtype": "success", "is_error": False,
                       "result": verdict}}), flush=True)
+    sys.exit(0)
+if args[1].startswith("/retro"):
+    if os.environ.get("FAKE_RETRO") == "hang":
+        time.sleep(600)
+    os.makedirs("learnings", exist_ok=True)
+    with open("learnings/testing.md", "a") as f:
+        f.write("- A lesson.\\n")
+    git = ["git", "-c", "user.name=a", "-c", "user.email=a@example.com"]
+    subprocess.run([*git, "add", "learnings"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "Record learnings"], check=True)
+    print(json.dumps({{"type": "result", "subtype": "success", "is_error": False,
+                      "result": "Add a lint step."}}), flush=True)
     sys.exit(0)
 if mode == "hang":
     time.sleep(600)
@@ -71,10 +83,16 @@ class RunnerBase(SqliteBackend, unittest.TestCase):
         claude.write_text(FAKE_CLAUDE)
         claude.chmod(claude.stat().st_mode | stat.S_IEXEC)
         self.runner = Runner(
-            Board(self.base), self.tmp / "data", str(claude), max_agents=2, auto_merge=False
+            Board(self.base),
+            self.tmp / "data",
+            str(claude),
+            max_agents=2,
+            auto_merge=False,
+            retro=False,
         )
         self.addCleanup(self.kill_children)
         os.environ.pop("FAKE_MODE", None)
+        os.environ.pop("FAKE_RETRO", None)
         self.call("PUT", "/api/projects/atlas", {"repo_path": str(self.repo)})
 
     def kill_children(self):
@@ -156,6 +174,52 @@ class RunnerTest(RunnerBase):
         self.wait_for_exit()
         self.runner.tick()
         self.assertEqual(self.get_run(second)["commits"], 2)
+
+    def finish_run(self, run_id):
+        """Tick until the run ends, including its retro."""
+        for _ in range(3):
+            self.runner.tick()
+            self.wait_for_exit()
+            if self.get_run(run_id)["status"] != "running":
+                return self.get_run(run_id)
+        self.fail("The run didn't end.")
+
+    def notes(self, ticket_id):
+        return [n["body"] for n in self.call("GET", f"/api/tickets/{ticket_id}")[1]["notes"]]
+
+    def test_retro_records_learnings_on_the_branch_before_review(self):
+        self.runner.retro = True
+        ticket_id = self.ticket()
+        run = self.finish_run(self.queue(ticket_id))
+        self.assertEqual((run["status"], run["commits"]), ("finished", 2), run)
+        self.assertEqual(run["summary"], "Did the work.")
+        self.assertTrue((Path(run["worktree"]) / "learnings" / "testing.md").exists())
+        self.assertIn("Retro:\nAdd a lint step.", self.notes(ticket_id))
+        self.assertEqual(self.call("GET", f"/api/tickets/{ticket_id}")[1]["status"], "in_review")
+
+    def test_an_overlong_retro_is_cut_off_without_failing_the_run(self):
+        self.runner.retro = True
+        os.environ["FAKE_RETRO"] = "hang"
+        ticket_id = self.ticket()
+        run_id = self.queue(ticket_id)
+        self.runner.tick()
+        self.wait_for_exit()
+        self.runner.tick()  # Starts the retro.
+        self.assertEqual(self.get_run(run_id)["status"], "running")
+        self.runner.timeout = -3600
+        self.runner.tick()  # Over time: stops it.
+        self.wait_for_exit()
+        self.runner.tick()
+        run = self.get_run(run_id)
+        self.assertEqual((run["status"], run["commits"]), ("finished", 1), run)
+        self.assertTrue(any("retro didn't finish" in n for n in self.notes(ticket_id)))
+
+    def test_no_retro_for_a_failed_run(self):
+        self.runner.retro = True
+        os.environ["FAKE_MODE"] = "error"
+        run_id = self.queue(self.ticket())
+        self.assertEqual(self.finish_run(run_id)["status"], "failed")
+        self.assertFalse(list((self.tmp / "data" / "runs").glob("*.retro.log")))
 
     def test_failed_runs_free_the_ticket(self):
         for mode in ("error", "silent"):

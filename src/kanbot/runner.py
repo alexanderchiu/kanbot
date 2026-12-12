@@ -8,8 +8,10 @@ board through its HTTP API like any agent. For each queued run it:
    starting from the project's base branch;
 3. starts `claude -p` there with the ticket as the prompt and a session ID it chose, so
    the Agents view links the session to the run;
-4. when the session ends, counts the branch's commits, records Claude's final message
-   and adds a note to the ticket.
+4. if the session finished with commits, resumes it for a retro (the /retro skill), which
+   commits what it learned to the branch's learnings/ folder;
+5. counts the branch's commits, records Claude's final message and adds a note to the
+   ticket.
 
 Each pass also sends the board a heartbeat and runs the scheduler's due jobs (see
 scheduler.py).
@@ -52,6 +54,22 @@ BASE_TOOLS = (
     "Bash(git commit:*)",
 )
 SUMMARY_LIMIT = 4000
+# What the retro may do: read, and write and commit its learnings.
+RETRO_TOOLS = (
+    "Read",
+    "Glob",
+    "Grep",
+    "Skill",
+    "Edit(learnings/**)",
+    "Edit(CLAUDE.md)",
+    "Bash(git status:*)",
+    "Bash(git diff:*)",
+    "Bash(git log:*)",
+    "Bash(git add:*)",
+    "Bash(git commit:*)",
+)
+# A retro gets this long on top of the run's time limit, then it's cut off.
+RETRO_SECONDS = 600
 
 
 def stamp():
@@ -212,7 +230,7 @@ Notes so far:
 
 You are in a git worktree of the {project["name"]} repository, on the local branch
 {run["branch"]}, which starts from {project["base_branch"]}. Follow the repository's
-CLAUDE.md.
+CLAUDE.md. If there's a learnings/ folder, read the files in it that match your task.
 {conflict_rules(project["base_branch"], conflicts)}
 - Do the work the ticket describes, with tests where the project has them.
 {command_rules(project)}
@@ -249,6 +267,48 @@ def claude_command(claude, text, session_id, project, board_url, ticket_id):
     ]
 
 
+def retro_prompt(ticket_id):
+    return f"""/retro Kanbot is running this unattended, on ticket #{ticket_id}, which you just
+worked on. Nobody can answer questions, so don't ask any.
+
+1. Record learnings in learnings/: what the next agent would need and couldn't easily find
+   in the code, docs or CLAUDE.md, such as gotchas, approaches that failed, unwritten
+   conventions and the reasons behind choices. One Markdown file per topic, named for it
+   (learnings/testing.md). Read the existing files first and update them rather than
+   repeating them. One bullet per lesson: what to do, why, and the ticket (#{ticket_id}).
+   Correct or delete lessons this session showed to be wrong. Add at most three; none is a
+   fine answer. Leave out secrets, personal data and account details.
+   If you wrote any and CLAUDE.md doesn't mention learnings/, add this line to it:
+   "Before starting, read the files in `learnings/` that match your task."
+   That line is your only edit to CLAUDE.md; a fix it needs goes in your suggestions.
+   Commit only those files, as "Record learnings from ticket #{ticket_id}".
+2. Reply with the retro's other suggestions (checks, standards, tooling), most severe
+   first, in a few lines. Don't apply them.
+
+Don't create or change tickets or call the board."""
+
+
+def retro_command(claude, session_id, ticket_id):
+    return [
+        claude,
+        "-p",
+        retro_prompt(ticket_id),
+        "--resume",
+        session_id,
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--permission-mode",
+        "default",
+        "--allowedTools",
+        *RETRO_TOOLS,
+    ]
+
+
+def retro_log(run):
+    return Path(run["log_path"]).with_suffix(".retro.log") if run["log_path"] else None
+
+
 REVIEW_TOOLS = (
     "Read",
     "Glob",
@@ -271,6 +331,9 @@ Ticket #{ticket["id"]}: {ticket["title"]}
 The change is the branch {branch}, compared with {base}. Read it with
 `git diff {base}...{branch}` and `git log {base}..{branch}`, and read any files you need.
 Don't change anything.
+The runner asks each agent to record lessons in learnings/ (and to point to that folder
+from CLAUDE.md), so those changes don't count as going beyond the ticket. Do flag a lesson
+that's wrong or holds secrets or personal data, and don't take one as proof the code is right.
 {command_rules(project or {})}
 
 Judge whether the change does what the ticket asks, and look for bugs, security
@@ -378,8 +441,18 @@ def final_result(log_path):
 
 
 class Runner:
-    def __init__(self, board, data_dir, claude, max_agents=2, timeout_minutes=60, auto_merge=True):
+    def __init__(
+        self,
+        board,
+        data_dir,
+        claude,
+        max_agents=2,
+        timeout_minutes=60,
+        auto_merge=True,
+        retro=True,
+    ):
         self.auto_merge = auto_merge
+        self.retro = retro
         self.board = board
         self.data_dir = Path(data_dir)
         self.claude = claude
@@ -553,7 +626,12 @@ class Runner:
                 .replace(tzinfo=UTC)
                 .timestamp()
             )
-            if run["status"] == "running" and elapsed > self.timeout:
+            retro = retro_log(run)
+            if run["status"] == "running" and retro and retro.exists():
+                # The work is done, so an overlong retro is cut off without failing the run.
+                if elapsed > self.timeout + RETRO_SECONDS:
+                    self.stop(run["pid"])
+            elif run["status"] == "running" and elapsed > self.timeout:
                 minutes = self.timeout // 60
                 self.board.call(
                     "PATCH",
@@ -565,27 +643,65 @@ class Runner:
                 self.stop(run["pid"])
             return
         self.children.pop(run["pid"], None)
-        self.finish(run)
+        if not self.start_retro(run):
+            self.finish(run)
 
     def stop(self, pid):
         with contextlib.suppress(OSError):
             os.killpg(pid, signal.SIGTERM)
 
-    def finish(self, run):
-        project = self.projects().get(run["project"])
-        commits = None
-        if project and run["branch"]:
-            try:
-                commits = int(
-                    git(
-                        project["repo_path"],
-                        "rev-list",
-                        "--count",
-                        f"{project['base_branch']}..{run['branch']}",
-                    )
+    def start_retro(self, run):
+        """Resume a run that has finished its work for a retro, once. The run stays
+        running until the retro exits. Returns whether one was started."""
+        log_path = retro_log(run)
+        if not self.retro or run["status"] != "running" or not log_path or log_path.exists():
+            return False
+        result = final_result(run["log_path"])
+        if not result or result.get("is_error") or not self.count_commits(run):
+            return False
+        ticket = self.board.call("GET", f"/api/tickets/{run['ticket_id']}")
+        if ticket["status"] != "in_progress":
+            return False
+        try:
+            with open(log_path, "ab") as log:
+                child = subprocess.Popen(
+                    retro_command(self.claude, run["session_id"], run["ticket_id"]),
+                    cwd=run["worktree"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
                 )
-            except RuntimeError, ValueError:
-                commits = None
+        except OSError as error:
+            self.board.note(run["ticket_id"], f"Couldn't start the retro: {error}")
+            return False
+        self.children[child.pid] = child
+        self.board.call("PATCH", f"/api/runs/{run['id']}", {"pid": child.pid})
+        return True
+
+    def count_commits(self, run):
+        """Commits on the run's branch that aren't on the base branch, or None."""
+        project = self.projects().get(run["project"])
+        if not project or not run["branch"]:
+            return None
+        base = project["base_branch"]
+        try:
+            return int(git(project["repo_path"], "rev-list", "--count", f"{base}..{run['branch']}"))
+        except RuntimeError, ValueError:
+            return None
+
+    def note_retro(self, run):
+        log_path = retro_log(run)
+        if not log_path or not log_path.exists():
+            return
+        text = (final_result(log_path) or {}).get("result")
+        if isinstance(text, str) and text.strip():
+            self.board.note(run["ticket_id"], f"Retro:\n{text[:SUMMARY_LIMIT]}")
+        else:
+            self.board.note(run["ticket_id"], f"The retro didn't finish. See {log_path}.")
+
+    def finish(self, run):
+        commits = self.count_commits(run)
         result = final_result(run["log_path"]) if run["log_path"] else None
         summary = (result or {}).get("result")
         summary = summary[:SUMMARY_LIMIT] if isinstance(summary, str) else None
@@ -616,6 +732,7 @@ class Runner:
         if summary:
             lines.append(f"Agent's summary:\n{summary}")
         self.board.note(ticket_id, "\n".join(lines))
+        self.note_retro(run)
         ticket = self.board.call("GET", f"/api/tickets/{ticket_id}")
         if ticket["status"] != "in_progress":
             return  # The agent blocked it, or someone moved it; leave it be.
@@ -799,6 +916,12 @@ def main(argv=None):
         help="Leave low-risk, approved branches in Reviews instead of merging them "
         "(env KANBOT_AUTO_MERGE=0)",
     )
+    parser.add_argument(
+        "--no-retro",
+        action="store_true",
+        default=env("KANBOT_RETRO", "1") == "0",
+        help="Don't run /retro after a run (env KANBOT_RETRO=0)",
+    )
     parser.add_argument("--interval", type=float, default=5, help="Seconds between checks")
     parser.add_argument("--once", action="store_true", help="Make one pass, then exit")
     args = parser.parse_args(argv)
@@ -809,6 +932,7 @@ def main(argv=None):
         args.max_agents,
         args.timeout_minutes,
         auto_merge=not args.no_auto_merge,
+        retro=not args.no_retro,
     )
     print(f"{NAME} watching {args.url}, using {args.claude}", flush=True)
     if args.once:

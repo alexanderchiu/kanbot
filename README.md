@@ -28,11 +28,11 @@ Agents create and update tickets through a JSON API while they work, and you wat
 - **Agents view:** which Claude Code sessions are working, waiting for your input or stopped by a usage limit, with model, ticket, time, turns and tokens. See [Agent sessions](#agent-sessions).
 - **Live updates:** changes appear straight away, without reloading, pushed from the server as server-sent events.
 - **Projects:** link each project tag to its git repository on this machine, in the **Projects** tab, so agents run by Kanbot know where to work.
-- **Agent runs:** press **Run with agent** on a ticket, and `kanbot-runner` starts Claude Code on it in a separate worktree and local branch. A second agent then reviews the branch, seeing only the ticket, and the **Reviews** tab shows the diff, flags high-risk changes, and lets you merge, open a pull request, send it back or discard it. See [docs/runner.md](docs/runner.md).
+- **Agent runs:** press **Run with agent** on a ticket, and `kanbot-runner` starts Claude Code on it in a separate worktree and local branch. When it finishes, a retro records what it learned in the repo's `learnings/` folder. A second agent then reviews the branch, seeing only the ticket, and the **Reviews** tab shows the diff, flags high-risk changes, and lets you merge, open a pull request, send it back or discard it. See [docs/runner.md](docs/runner.md).
 - **Scheduled jobs:** `kanbot-runner` runs recurring jobs itself, without cron: hourly check-ins on quiet tickets, an audit that frees tickets left in progress with no run, and, for projects that opt in, picking up ready tickets automatically. See [docs/scheduler.md](docs/scheduler.md).
 - **Activity:** one tab showing whether the runner is alive, the runs and reviews going and queued, with why each queued run waits, the jobs, which you can switch, retime or run now, and a feed of recent events.
 - **Debug:** a read-only look inside: every SQLite table with its columns and rows, paged and filterable, the wiki's keyword (FTS5) search index with scored test searches, and runtime facts such as the database file, schema revision and runner.
-- **Wiki:** each linked project's `CLAUDE.md` and docs in one place, searchable, and checked against a common template. See [docs/wiki.md](docs/wiki.md).
+- **Wiki:** each linked project's `CLAUDE.md`, docs and learnings in one place, searchable, and checked against a common template. See [docs/wiki.md](docs/wiki.md).
 - **Search and shortcuts:** search, project filters, and `N` and `/` keyboard shortcuts.
 - **Local only:** a single Python process on your machine, with the data in one SQLite file and versioned schema migrations. It answers on localhost only.
 

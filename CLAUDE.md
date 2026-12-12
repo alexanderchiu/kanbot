@@ -4,6 +4,10 @@ Local kanban board: the `kanbot` package in `src/kanbot/` (API and SQLite storag
 
 Use `"project": "kanbot"` for this repo's tickets.
 
+## Learnings
+
+Before starting, read the files in `learnings/` that match your task. Before moving a ticket to done, record what you learned, following `learnings/README.md`.
+
 ## Development
 
 - Run: `uv run kanbot`
